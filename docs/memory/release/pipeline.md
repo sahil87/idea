@@ -1,5 +1,5 @@
 ---
-description: "Tag-driven release pipeline: release.sh cuts the semver tag; GitHub Actions cross-compiles, publishes the GitHub Release, and updates the Homebrew tap; shll.ai pulls the help-dump JSON on its own schedule"
+description: "Tag-driven releases, GitHub Actions builds and publishing, Homebrew tap updates, version stamps and telemetry eligibility, and shll.ai's scheduled help-dump pull"
 type: memory
 ---
 
@@ -25,7 +25,7 @@ The script does NOT modify any tracked files — no VERSION file, no commit. The
 
 ### 2. CI: `.github/workflows/release.yml`
 
-Triggered by `tags: ["v*"]`. The workflow extracts the version from the tag (`refs/tags/vX.Y.Z` → `X.Y.Z`), then runs the following stages on `ubuntu-latest`:
+Triggered by `tags: ["v*"]`. The workflow uses the `vX.Y.Z` tag as its build stamp and runs the following stages on `ubuntu-latest`:
 
 **Cross-compile matrix.** A single shell loop builds for four targets:
 
@@ -69,7 +69,11 @@ The release workflow declares `permissions: contents: write` for the in-repo Git
 
 ## Local install path (no release needed)
 
-`./scripts/install.sh` builds the binary via `./scripts/build.sh` (which derives `VERSION` from `git describe --tags --always`) and copies it to `~/.local/bin/idea`. This is the supported way to run a development build without going through the tag/CI cycle. The justfile exposes this as `just local-install`.
+`./scripts/install.sh` builds the binary via `./scripts/build.sh` and copies it to `~/.local/bin/idea`. The justfile exposes this as `just local-install`.
+
+### Version stamp and telemetry
+
+The sender treats only `x.y.z` stamps, with an optional leading `v`, as releases. `scripts/build.sh` stamps `git describe --tags --always`. On a release tag the local binary is eligible to report under the same rules as a published release. Past a tag, a stamp such as `v0.1.4-10-gb182415` identifies a development build and sends no ping. A checkout with no reachable tag yields a commit hash and also sends no ping. The tag-driven release pipeline distributes reporting-capable binaries to users. [Usage telemetry](/cli/telemetry.md)
 
 ## File index
 

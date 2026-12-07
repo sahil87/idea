@@ -127,7 +127,10 @@ func printBackfillNotice(cmd *cobra.Command, count int) {
 	fmt.Fprintf(cmd.ErrOrStderr(), "note: stamped today's date on %d previously-dateless item(s)\n", count)
 }
 
-func main() {
+// execute runs the cobra tree against the process arguments and returns the
+// process exit code. It never calls os.Exit itself, so main can let the usage
+// ping finish on every path before the process ends.
+func execute() int {
 	if err := newRootCmd().Execute(); err != nil {
 		if !errors.Is(err, errSilent) {
 			fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
@@ -140,6 +143,11 @@ func main() {
 		if errors.As(err, &uerr) {
 			code = 2
 		}
-		os.Exit(code)
+		return code
 	}
+	return 0
+}
+
+func main() {
+	os.Exit(runWithPing(version, os.Args[1:], execute))
 }

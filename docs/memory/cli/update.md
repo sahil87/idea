@@ -9,7 +9,9 @@ type: memory
 
 ## Purpose
 
-Users invoke `idea update` to refresh their local install to the latest release. The command is a thin wrapper around `brew update --quiet` + `brew info --json=v2 sahil87/tap/idea` + `brew upgrade sahil87/tap/idea`. There is no auto-update on every invocation, no scheduled background check, and no telemetry — the user explicitly opts in by running the subcommand. For non-Homebrew installs (manual `scripts/install.sh`, package managers other than Homebrew, raw `go build` outputs), the command prints a two-line hint (the current version note plus a `brew install sahil87/tap/idea` reinstall pointer) and exits 0 without attempting an upgrade.
+Users invoke `idea update` to refresh their local install to the latest release. The command is a thin wrapper around `brew update --quiet` + `brew info --json=v2 sahil87/tap/idea` + `brew upgrade sahil87/tap/idea`. Update checks run only when the user invokes the subcommand. For non-Homebrew installs (manual `scripts/install.sh`, package managers other than Homebrew, raw `go build` outputs), the command prints a two-line hint (the current version note plus a `brew install sahil87/tap/idea` reinstall pointer) and exits 0 without attempting an upgrade.
+
+`idea` reports eligible use. The shared sender treats `update` as a housekeeping verb, so `idea update` sends no ping. [Usage telemetry](/cli/telemetry.md)
 
 The behavior lives in `func Update(currentVersion string, skipBrewUpdate bool, out, errOut io.Writer) error`. The `skipBrewUpdate` boolean is threaded down from the cobra layer (see [The `--skip-brew-update` flag](#the---skip-brew-update-flag)); the parameter sits between the version input and the output sinks, grouping inputs ahead of writers. `Update` has exactly one caller (`cmd/idea/update.go`).
 
@@ -96,4 +98,4 @@ The recorded `ctx` is the assertion surface for the no-deadline brew-safety cont
 
 - Release pipeline that publishes the Homebrew formula consumed by this command: `../release/pipeline.md`.
 - Source-tree placement (`cmd/idea/update.go`, `internal/idea/update.go`, `internal/idea/update_test.go`): `structure.md`.
-- Constitution Principle IV (logic in `internal/idea`, not `cmd/`) and Dependency Discipline (stdlib + cobra only): `fab/project/constitution.md`.
+- Constitution Principle IV and Dependency Discipline in `fab/project/constitution.md`.

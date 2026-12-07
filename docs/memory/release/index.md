@@ -11,4 +11,4 @@ description: "Tag-driven release pipeline (release.sh + GitHub Actions + Homebre
 
 | File | Description |
 |------|-------------|
-| [pipeline](pipeline.md) | Tag-driven release pipeline: release.sh cuts the semver tag; GitHub Actions cross-compiles, publishes the GitHub Release, and updates the Homebrew tap; shll.ai pulls the help-dump JSON on its own schedule |
+| [pipeline](pipeline.md) | Tag-driven releases, GitHub Actions builds and publishing, Homebrew tap updates, version stamps and telemetry eligibility, and shll.ai's scheduled help-dump pull |
