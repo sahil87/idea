@@ -9,7 +9,7 @@ progress:
     apply: skipped
     review: done
     hydrate: done
-    ship: active
+    ship: done
     review-pr: pending
 plan:
     generated: true
@@ -33,25 +33,26 @@ stage_metrics:
     apply: {iterations: 1, first_started_at: "2026-12-06T15:25:00Z", active_s: 34}
     review: {started_at: "2026-12-06T15:25:34Z", driver: fab-adopt, iterations: 1, completed_at: "2026-12-07T02:20:26Z", first_started_at: "2026-12-06T15:25:34Z", active_s: 39292}
     hydrate: {started_at: "2026-12-07T02:20:26Z", driver: fab-adopt, iterations: 1, completed_at: "2026-12-07T02:25:10Z", first_started_at: "2026-12-07T02:20:26Z", active_s: 284}
-    ship: {started_at: "2026-12-07T02:25:10Z", driver: fab-adopt, iterations: 1, first_started_at: "2026-12-07T02:25:10Z"}
-prs: []
+    ship: {started_at: "2026-12-07T02:25:10Z", driver: fab-adopt, iterations: 1, completed_at: "2026-12-07T02:27:44Z", first_started_at: "2026-12-07T02:25:10Z", active_s: 154}
+prs:
+    - https://github.com/sahil87/idea/pull/57
 base_branch: main
 change_type_source: explicit
 summary: 'idea reports use once per UTC day through the shared telemetry sender: runWithPing wraps every exit path, skill is not counted, tests run against a local collector; no release cut'
 true_impact:
-    added: 0
-    deleted: 0
-    net: 0
+    added: 837
+    deleted: 18
+    net: 819
     excluding:
-        added: 0
-        deleted: 0
-        net: 0
+        added: 415
+        deleted: 2
+        net: 413
     tests:
-        added: 0
+        added: 311
         deleted: 0
-        net: 0
-    computed_at: "2026-12-07T02:25:10Z"
-    computed_at_stage: hydrate
+        net: 311
+    computed_at: "2026-12-07T02:27:44Z"
+    computed_at_stage: ship
 # base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
 # true_impact: lazily created on first stage-finish that computes it (no placeholder here).
-last_updated: 2026-12-07T02:25:17Z
+last_updated: 2026-12-07T02:27:44Z
