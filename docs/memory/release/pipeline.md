@@ -73,7 +73,7 @@ The release workflow declares `permissions: contents: write` for the in-repo Git
 
 ### Version stamp and telemetry
 
-The sender treats only `x.y.z` stamps, with an optional leading `v`, as releases. `scripts/build.sh` stamps `git describe --tags --always`. On a release tag the local binary is eligible to report under the same rules as a published release. Past a tag, a stamp such as `v0.1.4-10-gb182415` identifies a development build and sends no ping. A checkout with no reachable tag yields a commit hash and also sends no ping. The tag-driven release pipeline distributes reporting-capable binaries to users. [Usage telemetry](/cli/telemetry.md)
+The telemetry library treats only `x.y.z` stamps, with an optional leading `v`, as releases. `scripts/build.sh` stamps `git describe --tags --always`. On a release tag the local binary is eligible to record its use under the same rules as a published release. Past a tag, a stamp such as `v0.1.4-10-gb182415` identifies a development build and records nothing. A checkout with no reachable tag yields a commit hash and also records nothing. The tag-driven release pipeline distributes reporting-capable binaries to users. [Usage telemetry](/cli/telemetry.md)
 
 ## File index
 

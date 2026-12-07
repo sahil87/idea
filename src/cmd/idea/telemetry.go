@@ -9,16 +9,18 @@ import (
 // must stay exactly this string.
 const telemetryTool = "idea"
 
-// plumbingVerbs are the commands, beyond the shared library's own
-// telemetry.Housekeeping list (shell-init, completion, help-dump, help,
-// version, update and the --help/-h/--version flags), that mean another
-// program is reading idea's embedded documentation rather than a person or an
-// agent using the backlog:
+// plumbingVerbs are the commands that mean another program is reading idea's
+// embedded documentation rather than a person or an agent using the backlog:
 //
 //   - skill: `shll skill idea` runs `idea skill` and streams the bundle to an
 //     agent before it decides whether to use the tool. It is the agent's
 //     counterpart of `help`, and the toolkit's skill standard requires its
 //     stderr to stay empty, which the one-time telemetry notice would break.
+//
+// The shared library's telemetry.Housekeeping skips `skill` too, but only as
+// the first argument. idea's persistent flags may come before the verb
+// (`idea --system skill`, `idea -f notes.md skill`), and the library does not
+// know which flags take a value, so countsAsUse keeps the list for that form.
 //
 // Everything else (add, list, show, done, reopen, edit, rm, prune, promote,
 // fmt, the bare-text shorthand) counts as use.
@@ -35,9 +37,10 @@ const shorthandVerb = "add"
 // countsAsUse reports whether args (os.Args[1:]) is an invocation idea may
 // report. It asks Cobra which command the arguments resolve to, as Execute
 // will, so a persistent flag before the verb (`idea --system skill`) does not
-// hide a plumbing command. The shared library decides the rest: its own
-// housekeeping list, the once-a-day limit, development builds, CI,
-// DO_NOT_TRACK, the opt-out and the notice.
+// hide a plumbing command. That flag-first form is the one case the shared
+// library does not cover; the library decides the rest: its own housekeeping
+// list (which has `skill` and `-v` as a first argument), the once-a-day
+// limit, development builds, CI, DO_NOT_TRACK, the opt-out and the notice.
 func countsAsUse(args []string) bool {
 	cmd, _, err := newRootCmd().Find(args)
 	if err != nil {
@@ -67,19 +70,26 @@ func reportedArgs(args []string) []string {
 	return args
 }
 
-// runWithPing wraps one invocation in the toolkit's usage ping: it starts the
-// day's ping (if one is due), runs the command, gives the ping its bounded
-// wait (at most 300 ms), and returns the command's exit code unchanged. It is
-// the only place idea touches telemetry, and the seam telemetry_test.go drives.
+// runWithPing wraps one invocation in the toolkit's usage record: it records
+// the day's use (if one is due), runs the command, and returns the command's
+// exit code unchanged. It is the only place idea touches telemetry, and the
+// seam telemetry_test.go drives.
 //
-// The ping never changes what the command prints or how it exits: the library
-// reports no error and prints nothing apart from its one-time notice.
+// idea makes no network request. telemetry.Start writes the use to a local
+// file and starts `shll telemetry flush` as a detached background process,
+// which sends the ping; without shll on PATH (or a running HexoKit daemon)
+// the use is recorded and never sent. Wait has nothing to wait for outside
+// tests: under telemetrytest the upload runs in the test's own process and
+// Wait gives it up to 300 ms.
+//
+// The record never changes what the command prints or how it exits: the
+// library reports no error and prints nothing apart from its one-time notice.
 func runWithPing(version string, args []string, command func() int) int {
 	var ping *telemetry.Run
 	if countsAsUse(args) {
 		ping = telemetry.Start(telemetryTool, version, reportedArgs(args))
 	}
 	code := command()
-	ping.Wait() // safe on a nil *Run
+	ping.Wait() // safe on a nil *Run; returns at once outside tests
 	return code
 }

@@ -16,7 +16,7 @@ type: memory
 ### Requirement: Static, byte-identical usage bundle to stdout
 `idea skill` MUST write the embedded bundle bytes **verbatim** to `cmd.OutOrStdout()` — raw markdown, no rendering, no pager, no added framing. On success stderr MUST be empty and the exit code MUST be `0`. The bundle MUST be **static** — no timestamps, environment lookups, or session state (guaranteed by construction: it reads embedded bytes, does no env lookup). The command MUST take `cobra.NoArgs`, define no flags of its own, and have no `--json` (stdout IS the raw markdown bytes).
 
-`idea skill` starts no usage ping, so a pending telemetry notice cannot write to stderr. [Usage telemetry](/cli/telemetry.md)
+`idea skill` records no use, so a pending telemetry notice cannot write to stderr. [Usage telemetry](/cli/telemetry.md)
 
 #### Scenario: Agent reads the bundle offline
 - **GIVEN** an installed `idea` binary with no repo checkout

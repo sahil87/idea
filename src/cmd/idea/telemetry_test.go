@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,9 +19,10 @@ import (
 // fails the tests.
 const wantTool = "idea"
 
-// releaseVersion is a stamped release version, the only kind the sender
-// reports. Every test that uses it runs under telemetrytest.Isolate, so it is
-// only ever posted to the local collector below.
+// releaseVersion is a stamped release version, the only kind the library
+// records. Every test that uses it runs under telemetrytest.Isolate, so the
+// use is written under a temporary HOME and only ever posted to the local
+// collector below.
 const releaseVersion = "1.2.3"
 
 // pingArrival bounds how long a stub command waits for the local collector to
@@ -27,8 +30,8 @@ const releaseVersion = "1.2.3"
 const pingArrival = 5 * time.Second
 
 // answerDelay is how long the slow collector holds a request before answering.
-// It is long enough that a wrapper which did not wait would return first, and
-// far inside the sender's 300 ms exit wait.
+// It is long enough that a wrapper which did not call Wait would return first,
+// and far inside the 300 ms Wait gives an upload under telemetrytest.
 const answerDelay = 25 * time.Millisecond
 
 // localCollector stands in for the telemetry collector. It counts the pings
@@ -45,6 +48,11 @@ type localCollector struct {
 // at it for the rest of the test, with a temporary HOME and with CI and
 // DO_NOT_TRACK cleared (CI sets CI=true, which would otherwise silence every
 // case). at is the sender's clock when the test begins.
+//
+// A release binary posts nothing itself: it records the use and starts
+// `shll telemetry flush` in the background. Under telemetrytest.Isolate that
+// upload runs inside the test's own process instead, so the collector sees
+// the ping for a recorded use without a shll binary on PATH.
 func newLocalCollector(t *testing.T, at time.Time) *localCollector {
 	t.Helper()
 	c := &localCollector{arrived: make(chan struct{}, 8)}
@@ -114,10 +122,12 @@ func TestRunWithPing_OncePerDay(t *testing.T) {
 	}
 }
 
-// A command that finishes before its ping must still let the ping finish:
-// runWithPing has to wait for the collector's answer before it returns. The
-// stub here returns at once and the collector answers late, so a wrapper that
-// did not wait would return with the request unanswered and the day unsent.
+// runWithPing must call Wait on the way out. Outside tests Wait returns at
+// once, because the upload runs in another process. Under telemetrytest the
+// upload runs in this process and Wait holds for it, which is what makes the
+// call observable: the stub here returns at once and the collector answers
+// late, so a wrapper that did not call Wait would return with the request
+// unanswered and the day unsent.
 func TestRunWithPing_WaitsForTheAnswer(t *testing.T) {
 	c := newLocalCollector(t, time.Date(2026, time.March, 10, 9, 0, 0, 0, time.UTC))
 	c.delay = answerDelay
@@ -126,7 +136,7 @@ func TestRunWithPing_WaitsForTheAnswer(t *testing.T) {
 		t.Fatalf("exit code = %d, want 0", code)
 	}
 	if got := c.answered.Load(); got != 1 {
-		t.Fatalf("runWithPing returned with %d pings answered, want 1: it did not wait for the ping", got)
+		t.Fatalf("runWithPing returned with %d pings answered, want 1: it did not call Wait", got)
 	}
 
 	// The answer was recorded, so the day counts as sent. The clock moves an
@@ -168,7 +178,8 @@ func TestRunWithPing_WhatCounts(t *testing.T) {
 		{name: "completion request", version: releaseVersion, args: []string{"__complete", "li"}},
 		{name: "help-dump", version: releaseVersion, args: []string{"help-dump"}},
 		{name: "update", version: releaseVersion, args: []string{"update"}},
-		{name: "skill (idea's own plumbing verb)", version: releaseVersion, args: []string{"skill"}},
+		{name: "-v", version: releaseVersion, args: []string{"-v"}},
+		{name: "skill", version: releaseVersion, args: []string{"skill"}},
 		{name: "skill after a persistent flag", version: releaseVersion, args: []string{"--system", "skill"}},
 		{name: "skill after a persistent flag with a value", version: releaseVersion, args: []string{"-f", "notes.md", "skill"}},
 		{name: "--help after bare text starting with the word version", version: releaseVersion, args: []string{"version", "--help"}},
@@ -288,6 +299,55 @@ func TestPlumbingVerbsAreSubcommands(t *testing.T) {
 		cmd, _, err := root.Find([]string{verb})
 		if err != nil || cmd == root || cmd.Name() != verb {
 			t.Errorf("plumbing verb %q is not a subcommand of idea", verb)
+		}
+	}
+}
+
+// The Cobra resolution in countsAsUse earns its place only while the shared
+// library misses a plumbing verb that follows a persistent flag. The library
+// skips `skill` as the first argument on its own; if it ever learns the
+// flag-first forms too, countsAsUse and plumbingVerbs cover nothing and must
+// go.
+func TestCountsAsUseCoversWhatTheLibraryDoesNot(t *testing.T) {
+	for _, verb := range plumbingVerbs {
+		if !telemetry.Housekeeping([]string{verb}) {
+			t.Errorf("the shared library does not read %q as housekeeping when it comes first", verb)
+		}
+		flagFirst := [][]string{
+			{"--system", verb},
+			{"--file", "notes.md", verb},
+		}
+		for _, args := range flagFirst {
+			if countsAsUse(args) {
+				t.Errorf("countsAsUse(%q) = true, want false", args)
+			}
+			if telemetry.Housekeeping(args) {
+				t.Errorf("the shared library reads %q as housekeeping; countsAsUse no longer covers it", args)
+			}
+		}
+	}
+}
+
+// idea makes no network request: the shared library records the use and
+// another program sends it. So the binary must not link an HTTP client or a
+// TLS stack, which once added about 6 MB to it. Only the non-test
+// dependencies are listed; the tests themselves use net/http for the local
+// collector.
+func TestBinaryLinksNoNetworkCode(t *testing.T) {
+	cmd := exec.Command("go", "list", "-deps", "./cmd/idea")
+	cmd.Dir = "../.." // the module root; tests run in src/cmd/idea
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("go list -deps ./cmd/idea: %v", err)
+	}
+	deps := strings.Fields(string(out))
+	if len(deps) == 0 {
+		t.Fatal("go list -deps ./cmd/idea printed no packages")
+	}
+	for _, pkg := range deps {
+		switch pkg {
+		case "net/http", "crypto/tls":
+			t.Errorf("the idea binary links %s", pkg)
 		}
 	}
 }
