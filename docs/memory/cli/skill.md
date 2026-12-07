@@ -16,6 +16,8 @@ type: memory
 ### Requirement: Static, byte-identical usage bundle to stdout
 `idea skill` MUST write the embedded bundle bytes **verbatim** to `cmd.OutOrStdout()` — raw markdown, no rendering, no pager, no added framing. On success stderr MUST be empty and the exit code MUST be `0`. The bundle MUST be **static** — no timestamps, environment lookups, or session state (guaranteed by construction: it reads embedded bytes, does no env lookup). The command MUST take `cobra.NoArgs`, define no flags of its own, and have no `--json` (stdout IS the raw markdown bytes).
 
+`idea skill` starts no usage ping, so a pending telemetry notice cannot write to stderr. [Usage telemetry](/cli/telemetry.md)
+
 #### Scenario: Agent reads the bundle offline
 - **GIVEN** an installed `idea` binary with no repo checkout
 - **WHEN** `idea skill` runs
@@ -48,7 +50,7 @@ The canonical bundle at `docs/site/skill.md` MUST be raw Markdown, **≤150 line
 
 ### Visible command, not `Hidden: true`
 **Decision**: Register `skill` as a first-class **visible** subcommand (contrast the hidden `help-dump`).
-**Why**: The standard treats `skill` as a uniform first-class subcommand that agents discover via `idea -h`. `help-dump` is hidden only because it is machine plumbing for shll.ai; `skill` is agent-facing, not plumbing. Because it is visible, its `Short`/`Long` flow into the help-dump JSON automatically (no schema change) — see the help-dump node in [structure](/cli/structure.md).
+**Why**: The standard treats `skill` as a first-class subcommand that agents discover via `idea -h`. Its visibility also includes its `Short` and `Long` text in the help-dump JSON. [CLI source structure](/cli/structure.md)
 **Rejected**: Hidden like `help-dump` (a one-line flip if wrong).
 *Introduced by*: `260717-3q43-adopt-toolkit-skill-standard`
 

@@ -1,0 +1,24 @@
+{"action":"enter","driver":"fab-adopt","event":"stage-transition","stage":"intake","ts":"2026-12-06T15:21:26Z"}
+{"args":"adopt telemetry-ping branch (no PR yet)","cmd":"fab-adopt","event":"command","ts":"2026-12-06T15:21:26Z"}
+{"delta":"+4.4","event":"confidence","score":4.4,"trigger":"calc-score","ts":"2026-12-06T15:24:52Z"}
+{"delta":"+0.0","event":"confidence","score":4.4,"trigger":"calc-score","ts":"2026-12-06T15:25:00Z"}
+{"action":"exit","duration_s":214,"event":"stage-transition","stage":"intake","state":"ready","ts":"2026-12-06T15:25:00Z"}
+{"action":"enter","event":"stage-transition","stage":"apply","ts":"2026-12-06T15:25:00Z"}
+{"cmd":"fab-adopt","event":"command","ts":"2026-12-06T15:25:34Z"}
+{"action":"exit","duration_s":34,"event":"stage-transition","stage":"apply","state":"skipped","ts":"2026-12-06T15:25:34Z"}
+{"action":"enter","driver":"fab-adopt","event":"stage-transition","stage":"review","ts":"2026-12-06T15:25:34Z"}
+{"action":"start","cli":"codex","effort":"high","event":"dispatch","kind":"fresh","model":"gpt-6.2-astra","run":"75bf7e65","rung":"pane","stage":"review","ts":"2026-12-06T15:27:12Z"}
+{"action":"end","cli":"codex","duration_s":107,"effort":"high","event":"dispatch","kind":"fresh","model":"gpt-6.2-astra","run":"75bf7e65","rung":"pane","stage":"review","state":"done","ts":"2026-12-06T15:28:59Z"}
+{"delta":"+0.0","event":"confidence","score":4.4,"trigger":"calc-score","ts":"2026-12-07T02:17:29Z"}
+{"action":"start","cli":"codex","effort":"high","event":"dispatch","kind":"continuation","model":"gpt-6.2-astra","run":"212aa974","rung":"pane","stage":"review","ts":"2026-12-07T02:17:56Z"}
+{"action":"end","cli":"codex","duration_s":55,"effort":"high","event":"dispatch","kind":"continuation","model":"gpt-6.2-astra","run":"212aa974","rung":"pane","stage":"review","state":"done","ts":"2026-12-07T02:18:51Z"}
+{"action":"start","cli":"codex","effort":"high","event":"dispatch","kind":"continuation","model":"gpt-6.2-astra","run":"b7dcedcc","rung":"pane","stage":"review","ts":"2026-12-07T02:19:57Z"}
+{"action":"end","cli":"codex","duration_s":23,"effort":"high","event":"dispatch","kind":"continuation","model":"gpt-6.2-astra","run":"b7dcedcc","rung":"pane","stage":"review","state":"done","ts":"2026-12-07T02:20:20Z"}
+{"action":"exit","driver":"fab-adopt","duration_s":39292,"event":"stage-transition","stage":"review","state":"done","ts":"2026-12-07T02:20:26Z"}
+{"action":"enter","driver":"fab-adopt","event":"stage-transition","stage":"hydrate","ts":"2026-12-07T02:20:26Z"}
+{"event":"review","result":"passed","ts":"2026-12-07T02:20:26Z"}
+{"action":"start","cli":"codex","effort":"xhigh","event":"dispatch","kind":"fresh","model":"gpt-6.2-sol","run":"d9535a1b","rung":"pane","stage":"hydrate","ts":"2026-12-07T02:21:05Z"}
+{"action":"end","cli":"codex","duration_s":231,"effort":"xhigh","event":"dispatch","kind":"fresh","model":"gpt-6.2-sol","run":"d9535a1b","rung":"pane","stage":"hydrate","state":"done","ts":"2026-12-07T02:24:56Z"}
+{"action":"exit","driver":"fab-adopt","duration_s":284,"event":"stage-transition","stage":"hydrate","state":"done","ts":"2026-12-07T02:25:10Z"}
+{"action":"enter","driver":"fab-adopt","event":"stage-transition","stage":"ship","ts":"2026-12-07T02:25:10Z"}
+{"action":"start","cli":"kimi","event":"dispatch","kind":"fresh","model":"openrouter/moonshotai/kimi-k3.1-pro","run":"45a9271d","rung":"pane","stage":"ship","ts":"2026-12-07T02:25:53Z"}

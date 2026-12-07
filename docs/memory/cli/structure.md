@@ -1,5 +1,5 @@
 ---
-description: "Source tree layout (cmd/idea + internal/idea + version stamping), root factory + Targets-first help, backlog path resolution precedence, aliases/bare-text shorthand, backlog line lifecycle (lenient read / canonical write, escaped multiline text, idea fmt canonicalizer), query resolution (substring/exact-ID precedence, resolveMany batch), TTY/color render seam + stale-idea dimming, rm/prune consent + dry-run, help-dump envelope contract, 0/1/2 exit codes, toolkit-standards conformance"
+description: "Source layout, Go dependencies, root command factory, Targets-first help, version stamping, telemetry and exit-code wiring, backlog path resolution, aliases and bare-text shorthand, backlog parsing and canonical writes, exact-ID precedence and batch queries, TTY rendering and stale dimming, consent and dry runs, help-dump, and toolkit standards"
 type: memory
 ---
 
@@ -15,12 +15,14 @@ src/
   go.sum
   cmd/
     idea/                      # cobra entry point; one file per subcommand
-      main.go                  # newRootCmd() factory + main()
+      main.go                  # newRootCmd() factory, execute() exit-code mapping, main()
       add.go list.go show.go done.go reopen.go edit.go rm.go prune.go promote.go fmt.go resolve.go update.go shell_init.go
       output.go                # printIdeaLines: the single TTY-aware list/prune render path
       help_dump.go             # hidden "help-dump" subcommand (CLI tree → JSON)
       skill.go                 # visible "skill" subcommand: prints the embedded agent usage bundle (//go:embed)
       skill/skill.md           # committed byte-identical copy of docs/site/skill.md (the //go:embed target)
+      telemetry.go             # usage ping wiring and invocation classification
+      telemetry_test.go        # wiring tests with a local collector
       main_test.go fmt_test.go shell_init_test.go help_dump_test.go skill_test.go
   internal/
     idea/                      # package logic (parsing, formatting, ID gen, file I/O, worktree resolution, self-update, $EDITOR round-trip)
@@ -41,7 +43,7 @@ src/
       update_test.go
 ```
 
-The module path is `github.com/sahil87/idea` (matches the GitHub repo URL). Direct dependencies are `github.com/spf13/cobra` plus `golang.org/x/term` (terminal isatty + width detection — stdlib has no width primitive; justified per the constitution's Dependency Discipline principle, which requires per-change justification rather than a hard cap) (260613-kfcl). It is pinned at `v0.27.0` (with `golang.org/x/sys v0.28.0` indirect) specifically to keep the `go 1.22` directive unchanged — a newer `x/term` would have bumped the directive to 1.25 (Build Reproducibility).
+The module path is `github.com/sahil87/idea` (matches the GitHub repo URL). Direct dependencies are `github.com/spf13/cobra` for the CLI, `golang.org/x/term` for terminal detection and width, and `github.com/sahil87/shll/src/telemetry` for usage pings. Under the constitution's Dependency Discipline principle, `x/term` supplies width detection and is pinned at `v0.27.0` (with `golang.org/x/sys v0.28.0` indirect) to support the `go 1.22` directive (260613-kfcl). Telemetry rules are a privacy promise and must be identical across toolkit tools, so one shared standard-library-only module implements them. [Usage telemetry](/cli/telemetry.md)
 
 ## Why this shape
 
@@ -252,18 +254,18 @@ func (u *usageError) Error() string { return u.err.Error() }
 func (u *usageError) Unwrap() error { return u.err }
 ```
 
-`Unwrap()` is **load-bearing**: it lets a usage error compose with the existing `errSilent` sentinel — a self-printed usage error returns `&usageError{errSilent}` (exit 2, *no* extra `ERROR:` line) — and keeps `errors.Is`/`errors.As` classification working in `main()`.
+`Unwrap()` lets a usage error compose with the `errSilent` sentinel. In `execute()`, `errors.Is` recognizes an already-reported error and suppresses the extra `ERROR:` line, while `errors.As` classifies `&usageError{errSilent}` as a usage error and returns 2.
 
 **Two seams tag every usage error** — because cobra's `SetFlagErrorFunc` catches flag-parse errors but **not** arg-count errors (verified at 9uh7), a complete implementation must tag both; a flag-only partial would make the usage-error classes disagree (flags→2, arg-count→1):
 
 1. **Flag-error seam** — one `root.SetFlagErrorFunc(func(cmd, err) error { return &usageError{err} })` registered in `newRootCmd()`. Cobra inherits `FlagErrorFunc` from the parent, so every subcommand is covered without per-command wiring. `idea --nope` and `idea list --bogus` exit 2 (message unchanged).
 2. **Arg-validation seam** — each subcommand's `Args` validator is wrapped by the `usageArgs(v cobra.PositionalArgs) cobra.PositionalArgs` helper (also in `main.go`), which classifies a rejection as a `usageError`. Applied at all **13** wrappable `Args:` sites: `add`/`reopen`/`show`/`promote` (`cobra.ExactArgs(1)`), `done`/`rm` (`cobra.MinimumNArgs(1)` — one-or-more `<query>...`; zero positionals exits 2), `edit` (`cobra.RangeArgs(1,2)`), `fmt`/`prune`/`update`/`help-dump`/`skill` (`cobra.NoArgs`), and `list`'s custom validator func. Root and `shell-init` use `cobra.ArbitraryArgs` — nothing to wrap. **Every new subcommand's `Args:` validator MUST be wrapped in `usageArgs(...)`** — an unwrapped validator silently regresses that command's usage errors to exit 1.
 
-**The mapping** lives once in `main()`: keep the `errSilent` `ERROR:`-skip, then `code := 1; var uerr *usageError; if errors.As(err, &uerr) { code = 2 }; os.Exit(code)`.
+`execute() int` runs Cobra and prints `ERROR:` to stderr unless the error matches `errSilent`. It returns 0 for success, 2 for `*usageError`, and 1 for other failures. `main` calls `os.Exit(runWithPing(version, os.Args[1:], execute))`, so the bounded telemetry wait completes before process exit. [Usage telemetry](/cli/telemetry.md)
 
 **Unknown-subcommand class is vacuous for `idea`.** The root is `ArbitraryArgs` with the bare-text shorthand (`idea <text>` → `idea add <text>`), so an unresolved first word is *captured as an idea*, never an error (the routing rule in § Command aliases and the bare-text shorthand). No command-resolution wrapping is needed — changing it would break the shorthand contract (Constitution III).
 
-**`shell-init` routes through the seam, never inline `os.Exit(2)`.** `shell_init.go`'s two failure paths (missing shell at the empty-args branch, unsupported shell at the `default` case) `return &usageError{errSilent}` **after** their self-printed stderr messages (`idea shell-init: missing shell. Supported: zsh, bash` / `idea shell-init: unsupported shell '<x>'. Supported: zsh, bash`), so exit 2 routes through the single `main()` seam rather than an inline `os.Exit(2)` that would bypass deferred functions and kill in-process test runs. The binding comment notes these are "the exact error text (and exit code 2) that the shll meta-CLI expects" — those strings MUST NOT change.
+On a missing or unsupported shell, `shell_init.go` writes `idea shell-init: missing shell. Supported: zsh, bash` or `idea shell-init: unsupported shell '<x>'. Supported: zsh, bash` to stderr, then returns `&usageError{errSilent}`. `execute` returns 2 and `main` exits through the common wrapper. The shll CLI expects those exact messages and exit code 2.
 
 **`--system`/`--main` conflict classified as usage (exit 2).** `internal/idea/idea.go` exports the sentinel `var ErrConflictingTargets = errors.New("--system and --main are mutually exclusive; pass only one")`, returned directly (not `%w`-wrapped) by the first-line mutual-exclusion check in `ResolveBacklogPath` — it *names the condition* without dictating an exit code. `resolveFile()` in `cmd/idea/resolve.go` (the one-line forwarder) checks `errors.Is(err, idea.ErrConflictingTargets)` and wraps into `&usageError{err}`; other errors pass through unchanged. So exit-code *policy* stays in `cmd/` (Constitution IV) while `internal/idea` only names the condition, and the check stays colocated with the precedence logic (a documented design decision — see *Backlog path resolution* above). `idea -s -m list` exits 2 with that message.
 
@@ -337,9 +339,9 @@ root.AddCommand(
 
 `skillCmd()` is the visible agent-usage-bundle command (260717-3q43) — see the *`skill` subcommand and the embedded bundle* section below and [skill](skill.md).
 
-`main()` is then a thin wrapper: `newRootCmd().Execute()` with the `errSilent` sentinel handling (`errors.Is(err, errSilent)` skips the `ERROR:` line) followed by the two-class exit mapping — `errors.As(err, &uerr)` for `*usageError` → exit **2**, every other error → exit **1**, success → 0 (see § Exit-code convention above).
+`main` calls `os.Exit(runWithPing(version, os.Args[1:], execute))`. `execute() int` runs `newRootCmd().Execute()`, prints `ERROR:` for errors that do not match `errSilent`, and returns the 0/1/2 code from the exit-code convention above.
 
-The factory exists so the live cobra tree can be constructed in two places off the same definition: `main()` for the running binary, and `help_dump.go`'s `buildNode(cmd.Root())`, which serializes that identical tree (see below). It is also the entry point every in-process test uses — `newRootCmd()` with `SetOut(&bytes.Buffer{})` + `SetArgs(...)` exercises the full CLI without building a binary or spawning a subprocess.
+`execute` builds the live command tree from the factory, and the telemetry wrapper uses the same factory to resolve plumbing commands. `help_dump.go` serializes the live tree via `buildNode(cmd.Root())`. In-process command tests call `newRootCmd()` with `SetOut(&bytes.Buffer{})` and `SetArgs(...)` to exercise the CLI directly.
 
 **Targets-first root `Long`.** The root `Long` (260705-ncbf) leads with a `Targets (which backlog a command operates on):` block — three rows: `(default)` current worktree, `-m, --main` main worktree, `-s, --system` rendered with the literal `~/.config/idea/backlog.md` (per *System backlog location* above; the README's `$XDG_CONFIG_HOME` claim is not imported). It then states `--main` and `--system` are mutually exclusive, notes `--file`/`-f` overrides the path within the selected root **(ignored with `--system`** — because `ResolveBacklogPath` short-circuits to `SystemBacklogPath()` before consulting `fileFlag`, per the precedence above), and retains the bare-text shorthand line (`Shorthand: "idea <text>" is equivalent to "idea add <text>".`). `Short` stays the terse one-liner. The help is the canonical statement of the mutual exclusion; runtime enforcement lives in `ResolveBacklogPath`.
 
