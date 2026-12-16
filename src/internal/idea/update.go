@@ -1,4 +1,11 @@
-// Self-update support for the idea binary via Homebrew.
+// Self-update support for the idea binary.
+//
+// When shll is on PATH and the binary is shll-managed (under shll/bin or
+// shll/libexec, or SHLL_HOME) or Homebrew-installed (/Cellar/), Update
+// delegates up to `shll update idea` so standalone upgrades share shll's
+// direct download, SHA256 verification, atomic swap, and legacy Homebrew
+// cleanup engine (see `shll standards update`). When shll is absent on PATH
+// and the binary lives under /Cellar/, Update falls back to Homebrew directly.
 //
 // This file lives in the existing internal/idea package — idea has only one
 // internal domain today, so a separate internal/update package would
@@ -29,11 +36,11 @@ import (
 // shadow it on `brew info idea`.
 const brewFormula = "sahil87/tap/idea"
 
-// execCommandContext and brewInstalled are indirection seams for testing.
-// Production code uses exec.CommandContext and isBrewInstalled verbatim; tests
-// stub these package-level vars to record subprocess invocations and force the
-// brew code path. They are NOT a command-runner abstraction — os/exec remains
-// the mechanism (see Design Decision 1 in the change spec).
+// execCommandContext, brewInstalled, shllInstalled, and lookPath are
+// indirection seams for testing. Production code uses os/exec and the real
+// install-origin detectors verbatim; tests stub these package-level vars to
+// record subprocess invocations and exercise each decision-matrix branch.
+// They are NOT a command-runner abstraction — os/exec remains the mechanism.
 //
 // No-deadline brew-safety contract: every brew call site passes
 // context.Background() through this seam — never a deadline-carrying ctx. The
@@ -49,39 +56,57 @@ const brewFormula = "sahil87/tap/idea"
 var (
 	execCommandContext = exec.CommandContext
 	brewInstalled      = isBrewInstalled
+	shllInstalled      = isShllInstalled
+	lookPath           = exec.LookPath
 )
 
-// Update self-updates the idea binary via Homebrew.
+// Update self-updates the idea binary.
 //
-// currentVersion is the binary's reported version (e.g. "v0.0.3"). The leading
-// "v" is stripped before comparison since `brew info` reports the bare form.
-//
-// skipBrewUpdate gates ONLY the internal `brew update --quiet` tap-metadata
-// refresh. When true, that refresh is skipped and control flows directly to the
-// `brew info` version check; the up-to-date short-circuit and `brew upgrade`
-// are unaffected. The non-Homebrew-install short-circuit at the top is likewise
-// unaffected.
-//
-// out and errOut receive only the WRAPPER messages this package emits ("Current
-// version:", "Already up to date", error hints, etc.). Subprocess stdout/stderr
-// from `brew update` and `brew info` is captured for parsing or discarded; the
-// foreground `brew upgrade` call inherits the parent's os.Stdin/Stdout/Stderr
-// directly so brew's tty-aware progress is visible to the user. The split is
-// deliberate: the wrapper messages are small and may be redirected for tests
-// or embedding; subprocess streams are large and tty-aware. Callers in
-// production should pass os.Stdout / os.Stderr to keep the two consistent.
-//
-// Returns nil on success or no-op (not a brew install, already up to date).
-// Returns an error wrapping exec.ErrNotFound when brew is missing on PATH
-// (callers should map this to errSilent so cobra does not double-print).
-// Returns a wrapped error for other brew failures.
+// Decision matrix (per `shll standards update`):
+//  1. Unmanaged binary (neither shll-managed nor Homebrew /Cellar/): print
+//     manual-update guidance to out and return nil (exit 0).
+//  2. Managed binary (shll-managed or Homebrew /Cellar/) with `shll` on PATH:
+//     delegate up to `shll update idea`, inheriting os.Stdin/Stdout/Stderr and
+//     returning shll's error (including *exec.ExitError for exit-code
+//     propagation). skipBrewUpdate is a no-op on this path.
+//  3. Homebrew /Cellar/ binary without `shll` on PATH: fall back to the
+//     standalone Homebrew flow (`brew update --quiet` unless skipBrewUpdate,
+//     `brew info`, `brew upgrade`), preserving the no-deadline brew-safety
+//     contract.
+//  4. Shll-managed binary without `shll` on PATH: write an actionable hint to
+//     errOut and return an error wrapping exec.ErrNotFound (mapped to
+//     errSilent in cmd/idea).
 func Update(currentVersion string, skipBrewUpdate bool, out, errOut io.Writer) error {
-	if !brewInstalled() {
-		fmt.Fprintf(out, "idea %s was not installed via Homebrew.\n", currentVersion)
-		fmt.Fprintln(out, "Update manually, or reinstall with: brew install "+brewFormula)
+	shllManaged := shllInstalled()
+	brewManaged := brewInstalled()
+
+	if !shllManaged && !brewManaged {
+		fmt.Fprintf(out, "idea %s was not installed via shll or Homebrew.\n", currentVersion)
+		fmt.Fprintln(out, "Upgrade it however you installed it (for a manual build, run: just local-install).")
 		return nil
 	}
 
+	if shllPath, err := lookPath("shll"); err == nil {
+		return runShllUpdate(shllPath)
+	}
+
+	if brewManaged {
+		return runBrewUpdate(currentVersion, skipBrewUpdate, out, errOut)
+	}
+
+	fmt.Fprintln(errOut, "idea update: shll not found on PATH. Ensure ~/.local/share/shll/bin is on PATH or reinstall shll from https://hexokit.com.")
+	return fmt.Errorf("shll not found on PATH: %w", exec.ErrNotFound)
+}
+
+func runShllUpdate(shllPath string) error {
+	cmd := execCommandContext(context.Background(), shllPath, "update", "idea")
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+func runBrewUpdate(currentVersion string, skipBrewUpdate bool, out, errOut io.Writer) error {
 	fmt.Fprintf(out, "Current version: %s\n", currentVersion)
 	fmt.Fprintln(out, "Checking for updates...")
 
@@ -166,6 +191,56 @@ func brewLatestVersion() (string, error) {
 		return "", errors.New("no stable version found in brew info output")
 	}
 	return info.Formulae[0].Versions.Stable, nil
+}
+
+// isShllInstalled checks whether the running binary lives under shll's managed
+// install layout (`.../shll/bin/` or `.../shll/libexec/`, or `$SHLL_HOME/bin/`
+// / `$SHLL_HOME/libexec/`). Both the raw executable path and its
+// symlink-resolved target are checked because `bin/idea` symlinks into
+// `libexec/idea/<version>/idea`.
+func isShllInstalled() bool {
+	self, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	shllHome := os.Getenv("SHLL_HOME")
+	if isShllPath(self, shllHome) {
+		return true
+	}
+	real, err := filepath.EvalSymlinks(self)
+	if err != nil {
+		return false
+	}
+	return isShllPath(real, shllHome)
+}
+
+func isShllPath(p, shllHome string) bool {
+	if p == "" {
+		return false
+	}
+	slash := filepath.ToSlash(filepath.Clean(p))
+	if strings.Contains(slash, "/shll/libexec/") || strings.Contains(slash, "/shll/bin/") {
+		return true
+	}
+	if shllHome == "" {
+		return false
+	}
+	return isUnderShllHome(p, shllHome)
+}
+
+func isUnderShllHome(p, shllHome string) bool {
+	cleaned := filepath.ToSlash(filepath.Clean(p))
+	roots := []string{filepath.Clean(shllHome)}
+	if resolved, err := filepath.EvalSymlinks(shllHome); err == nil && resolved != roots[0] {
+		roots = append(roots, resolved)
+	}
+	for _, root := range roots {
+		base := strings.TrimSuffix(filepath.ToSlash(root), "/")
+		if strings.HasPrefix(cleaned, base+"/bin/") || strings.HasPrefix(cleaned, base+"/libexec/") {
+			return true
+		}
+	}
+	return false
 }
 
 // isBrewInstalled checks whether the running binary lives under a Cellar

@@ -10,17 +10,16 @@ completion and upgrades.
 curl -fsSL https://shll.ai/install | sh -s -- idea
 ```
 
-Installs idea (plus the shll meta-CLI) via Homebrew, handling tap trust
-automatically. To install the entire [shll toolkit](https://shll.ai) instead:
+Installs idea (plus the shll meta-CLI) directly from GitHub Releases with
+SHA256 verification. To install the entire [shll toolkit](https://shll.ai) instead:
 
 ```sh
 curl -fsSL https://shll.ai/install | sh
 ```
 
-Already have `shll`? `shll install idea` does the same. Either way the binary
-is managed by Homebrew — upgrades, version pinning, and uninstall all go
-through `brew`, and `idea update` (see [Upgrading](#upgrading)) can
-self-upgrade later.
+Already have `shll`? `shll install idea` does the same. Upgrades and uninstall
+go through `shll`, and `idea update` (see [Upgrading](#upgrading)) delegates
+directly to `shll update idea`.
 
 ## Manual build from a clean checkout
 
@@ -76,19 +75,20 @@ system yet, so it's safe to drop into an rc file unconditionally.
 
 ## Upgrading
 
-If you installed via Homebrew, upgrade in place with:
+Upgrade in place with:
 
 ```bash
 idea update
 ```
 
-This refreshes the tap metadata, checks the installed version against the latest
-published release, and runs `brew upgrade` only when a newer version exists — if
-you're already current it prints `Already up to date` and exits. (Pass
-`--skip-brew-update` to skip only the tap-metadata refresh; faster, but it may
-miss a just-published release.) If `idea` was not installed via Homebrew, the
-command explains how to update manually instead — for a manual build, re-run
-`just local-install` from an updated checkout.
+When `shll` is on your `PATH` and `idea` was installed via `shll` or Homebrew,
+this delegates to `shll update idea` (downloading the latest SHA256-verified
+GitHub Release and migrating legacy Homebrew installs automatically). When
+`shll` is absent and `idea` was installed via Homebrew (`/Cellar/`), it falls
+back to Homebrew directly (`--skip-brew-update` skips the internal `brew update`
+refresh on that fallback path and is accepted as a no-op under `shll`). For a
+manual build outside `shll` and Homebrew, the command prints manual-upgrade
+guidance and exits `0` — re-run `just local-install` from an updated checkout.
 
 ---
 

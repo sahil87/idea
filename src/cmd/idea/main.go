@@ -35,6 +35,18 @@ type usageError struct{ err error }
 func (u *usageError) Error() string { return u.err.Error() }
 func (u *usageError) Unwrap() error { return u.err }
 
+// exitCodeError carries an explicit exit code from a delegated subprocess
+// (such as `shll update idea`) so execute() propagates it verbatim. Wrapping
+// errSilent suppresses main's redundant "ERROR: ..." line when the subprocess
+// has already streamed its own diagnostics to stderr.
+type exitCodeError struct {
+	code int
+	err  error
+}
+
+func (e *exitCodeError) Error() string { return e.err.Error() }
+func (e *exitCodeError) Unwrap() error { return e.err }
+
 // usageArgs wraps a cobra positional-args validator so its rejection is
 // classified as a usage error (exit 2). SetFlagErrorFunc does not catch
 // arg-count errors, so each subcommand's Args validator is wrapped explicitly.
@@ -136,12 +148,16 @@ func execute() int {
 			fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		}
 		// Toolkit exit-code convention: usage errors (bad flag, wrong arg
-		// count, conflicting target flags) exit 2; every other operational
-		// failure exits 1.
+		// count, conflicting target flags) exit 2; delegated subprocess
+		// exit codes propagate verbatim; every other operational failure exits 1.
 		code := 1
 		var uerr *usageError
-		if errors.As(err, &uerr) {
+		var ecErr *exitCodeError
+		switch {
+		case errors.As(err, &uerr):
 			code = 2
+		case errors.As(err, &ecErr):
+			code = ecErr.code
 		}
 		return code
 	}
