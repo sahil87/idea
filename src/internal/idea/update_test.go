@@ -12,6 +12,22 @@ import (
 	"testing"
 )
 
+// stubUpdateSeams saves the four package-level update test seams and registers
+// a t.Cleanup hook to restore them after the test completes.
+func stubUpdateSeams(t *testing.T) {
+	t.Helper()
+	origBrewInstalled := brewInstalled
+	origShllInstalled := shllInstalled
+	origLookPath := lookPath
+	origExecCommandContext := execCommandContext
+	t.Cleanup(func() {
+		brewInstalled = origBrewInstalled
+		shllInstalled = origShllInstalled
+		lookPath = origLookPath
+		execCommandContext = origExecCommandContext
+	})
+}
+
 func TestNormalizeVersion(t *testing.T) {
 	cases := []struct {
 		in, want string
@@ -31,6 +47,15 @@ func TestNormalizeVersion(t *testing.T) {
 
 func TestIsShllPath(t *testing.T) {
 	customHome := t.TempDir()
+	symlinkHome := filepath.Join(t.TempDir(), "shll-link")
+	if err := os.Symlink(customHome, symlinkHome); err != nil {
+		t.Fatal(err)
+	}
+	resolvedHome, err := filepath.EvalSymlinks(customHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	cases := []struct {
 		name     string
 		path     string
@@ -41,6 +66,7 @@ func TestIsShllPath(t *testing.T) {
 		{name: "standard shll libexec", path: "/home/u/.local/share/shll/libexec/idea/0.5.0/idea", want: true},
 		{name: "SHLL_HOME bin", path: filepath.Join(customHome, "bin", "idea"), shllHome: customHome, want: true},
 		{name: "SHLL_HOME libexec", path: filepath.Join(customHome, "libexec", "idea", "0.5.0", "idea"), shllHome: customHome, want: true},
+		{name: "symlinked SHLL_HOME matches resolved target", path: filepath.Join(resolvedHome, "libexec", "idea", "0.5.0", "idea"), shllHome: symlinkHome, want: true},
 		{name: "SHLL_HOME sibling dir does not match", path: filepath.Join(customHome, "binary", "idea"), shllHome: customHome, want: false},
 		{name: "homebrew cellar", path: "/opt/homebrew/Cellar/idea/0.5.0/bin/idea", want: false},
 		{name: "manual local bin", path: "/home/u/.local/bin/idea", want: false},
@@ -60,16 +86,7 @@ func TestIsShllPath(t *testing.T) {
 // Update prints manual-update guidance to out, leaves errOut empty, invokes
 // neither shll nor brew, and returns nil — even when shll IS on PATH.
 func TestUpdateUnmanagedInstall(t *testing.T) {
-	origBrewInstalled := brewInstalled
-	origShllInstalled := shllInstalled
-	origLookPath := lookPath
-	origExecCommandContext := execCommandContext
-	defer func() {
-		brewInstalled = origBrewInstalled
-		shllInstalled = origShllInstalled
-		lookPath = origLookPath
-		execCommandContext = origExecCommandContext
-	}()
+	stubUpdateSeams(t)
 
 	var recorded []cmdCall
 	brewInstalled = func() bool { return false }
@@ -119,6 +136,9 @@ func TestHelperProcess(t *testing.T) {
 			break
 		}
 	}
+	if errMsg := os.Getenv("GO_HELPER_STDERR"); errMsg != "" {
+		os.Stderr.WriteString(errMsg + "\n")
+	}
 	if codeStr := os.Getenv("GO_HELPER_EXIT_CODE"); codeStr != "" {
 		if code, err := strconv.Atoi(codeStr); err == nil && code != 0 {
 			os.Exit(code)
@@ -151,6 +171,10 @@ type cmdCall struct {
 // records each invocation into *recorded and returns a command that re-runs
 // TestHelperProcess with the requested exit code.
 func newCmdRecorder(recorded *[]cmdCall, exitCode int) func(context.Context, string, ...string) *exec.Cmd {
+	return newCmdRecorderWithStderr(recorded, exitCode, "")
+}
+
+func newCmdRecorderWithStderr(recorded *[]cmdCall, exitCode int, stderrMsg string) func(context.Context, string, ...string) *exec.Cmd {
 	return func(ctx context.Context, name string, args ...string) *exec.Cmd {
 		argsCopy := append([]string(nil), args...)
 		*recorded = append(*recorded, cmdCall{name: name, args: argsCopy, ctx: ctx})
@@ -159,6 +183,7 @@ func newCmdRecorder(recorded *[]cmdCall, exitCode int) func(context.Context, str
 		cmd.Env = append(os.Environ(),
 			"GO_WANT_HELPER_PROCESS=1",
 			"GO_HELPER_EXIT_CODE="+strconv.Itoa(exitCode),
+			"GO_HELPER_STDERR="+stderrMsg,
 		)
 		return cmd
 	}
@@ -167,7 +192,7 @@ func newCmdRecorder(recorded *[]cmdCall, exitCode int) func(context.Context, str
 // TestUpdateDelegatesToShll verifies that both shll-managed and
 // Homebrew-managed binaries delegate up to `shll update idea` whenever `shll`
 // is on PATH, never invoke brew, treat `--skip-brew-update` as a no-op, and
-// propagate non-zero exit codes via *exec.ExitError.
+// propagate non-zero exit codes via *DelegatedExitError.
 func TestUpdateDelegatesToShll(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -185,16 +210,7 @@ func TestUpdateDelegatesToShll(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			origBrewInstalled := brewInstalled
-			origShllInstalled := shllInstalled
-			origLookPath := lookPath
-			origExecCommandContext := execCommandContext
-			defer func() {
-				brewInstalled = origBrewInstalled
-				shllInstalled = origShllInstalled
-				lookPath = origLookPath
-				execCommandContext = origExecCommandContext
-			}()
+			stubUpdateSeams(t)
 
 			var recorded []cmdCall
 			shllInstalled = func() bool { return tc.shllManaged }
@@ -215,12 +231,16 @@ func TestUpdateDelegatesToShll(t *testing.T) {
 					t.Fatalf("Update returned unexpected err: %v", err)
 				}
 			} else {
+				var delegatedErr *DelegatedExitError
+				if !errors.As(err, &delegatedErr) {
+					t.Fatalf("expected *DelegatedExitError, got %T: %v", err, err)
+				}
+				if got := delegatedErr.Code; got != tc.wantExitCode {
+					t.Errorf("DelegatedExitError.Code = %d, want %d", got, tc.wantExitCode)
+				}
 				var exitErr *exec.ExitError
 				if !errors.As(err, &exitErr) {
-					t.Fatalf("expected *exec.ExitError, got %T: %v", err, err)
-				}
-				if got := exitErr.ExitCode(); got != tc.wantExitCode {
-					t.Errorf("ExitCode() = %d, want %d", got, tc.wantExitCode)
+					t.Errorf("expected DelegatedExitError to wrap *exec.ExitError, got %T", err)
 				}
 			}
 
@@ -242,16 +262,7 @@ func TestUpdateDelegatesToShll(t *testing.T) {
 // shll-managed (not brew-managed) and shll is absent from PATH, Update writes
 // an actionable hint to errOut and returns an error wrapping exec.ErrNotFound.
 func TestUpdateShllManagedMissingShll(t *testing.T) {
-	origBrewInstalled := brewInstalled
-	origShllInstalled := shllInstalled
-	origLookPath := lookPath
-	origExecCommandContext := execCommandContext
-	defer func() {
-		brewInstalled = origBrewInstalled
-		shllInstalled = origShllInstalled
-		lookPath = origLookPath
-		execCommandContext = origExecCommandContext
-	}()
+	stubUpdateSeams(t)
 
 	var recorded []cmdCall
 	shllInstalled = func() bool { return true }
@@ -269,6 +280,45 @@ func TestUpdateShllManagedMissingShll(t *testing.T) {
 	}
 	if len(recorded) != 0 {
 		t.Errorf("expected no subprocess invocations, recorded: %v", recorded)
+	}
+}
+
+// TestUpdateBrewFallbackErrorsNotDelegated verifies that captured brew update /
+// brew info failures on the standalone Homebrew fallback return descriptive
+// errors that are NOT *DelegatedExitError (so cmd/idea does not silence them).
+func TestUpdateBrewFallbackErrorsNotDelegated(t *testing.T) {
+	tests := []struct {
+		name     string
+		skipBrew bool
+		wantMsg  string
+	}{
+		{name: "brew update failure", skipBrew: false, wantMsg: "brew update failed"},
+		{name: "brew info failure", skipBrew: true, wantMsg: "could not determine latest version"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			stubUpdateSeams(t)
+
+			var recorded []cmdCall
+			shllInstalled = func() bool { return false }
+			brewInstalled = func() bool { return true }
+			lookPath = func(file string) (string, error) { return "", exec.ErrNotFound }
+			execCommandContext = newCmdRecorderWithStderr(&recorded, 1, "simulated brew error")
+
+			var stdout, stderr bytes.Buffer
+			err := Update("v0.0.1", tc.skipBrew, &stdout, &stderr)
+			if err == nil {
+				t.Fatal("expected error from failing brew fallback, got nil")
+			}
+			var delegatedErr *DelegatedExitError
+			if errors.As(err, &delegatedErr) {
+				t.Fatalf("brew fallback error must NOT be *DelegatedExitError: %v", err)
+			}
+			if !strings.Contains(err.Error(), tc.wantMsg) || !strings.Contains(err.Error(), "simulated brew error") {
+				t.Errorf("err = %q, want %q and %q", err.Error(), tc.wantMsg, "simulated brew error")
+			}
+		})
 	}
 }
 
@@ -295,16 +345,7 @@ func TestUpdateBrewFallbackSkipBrewUpdate(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			origBrewInstalled := brewInstalled
-			origShllInstalled := shllInstalled
-			origLookPath := lookPath
-			origExecCommandContext := execCommandContext
-			defer func() {
-				brewInstalled = origBrewInstalled
-				shllInstalled = origShllInstalled
-				lookPath = origLookPath
-				execCommandContext = origExecCommandContext
-			}()
+			stubUpdateSeams(t)
 
 			var recorded []cmdCall
 			shllInstalled = func() bool { return false }

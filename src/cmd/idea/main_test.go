@@ -2241,4 +2241,43 @@ func TestUpdate_ShllDelegationCLI(t *testing.T) {
 			}
 		})
 	}
+
+	// Verify standalone Homebrew fallback (binary under /Cellar/, shll absent)
+	// still prints captured brew update/info failure diagnostics to stderr
+	// rather than silencing them via errSilent.
+	cellarBinDir := filepath.Join(t.TempDir(), "Cellar", "idea", "0.0.1", "bin")
+	if err := os.MkdirAll(cellarBinDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	cellarIdea := filepath.Join(cellarBinDir, "idea")
+	if err := os.WriteFile(cellarIdea, binBytes, 0755); err != nil {
+		t.Fatal(err)
+	}
+	brewBinDir := t.TempDir()
+	fakeBrew := filepath.Join(brewBinDir, "brew")
+	brewScript := "#!/bin/sh\necho 'tap refresh failed' >&2\nexit 1\n"
+	if err := os.WriteFile(fakeBrew, []byte(brewScript), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	brewTests := []struct {
+		name       string
+		args       []string
+		wantStderr string
+	}{
+		{name: "brew update failure prints ERROR diagnostic", args: []string{"update"}, wantStderr: "ERROR: brew update failed:"},
+		{name: "brew info failure prints ERROR diagnostic", args: []string{"update", "--skip-brew-update"}, wantStderr: "ERROR: could not determine latest version:"},
+	}
+	for _, tt := range brewTests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := []string{"PATH=" + brewBinDir + ":/usr/bin:/bin", "HOME=" + workDir}
+			_, stderr, err := runSplitEnv(t, cellarIdea, workDir, env, tt.args...)
+			if got := exitCodeOf(t, err); got != 1 {
+				t.Errorf("exit code = %d, want 1; stderr=%q", got, stderr)
+			}
+			if !strings.Contains(stderr, tt.wantStderr) || !strings.Contains(stderr, "tap refresh failed") {
+				t.Errorf("stderr = %q, want %q and %q", stderr, tt.wantStderr, "tap refresh failed")
+			}
+		})
+	}
 }

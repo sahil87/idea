@@ -42,10 +42,15 @@ command explains how to upgrade manually and exits 0.
 				return errSilent
 			}
 			// Propagate delegated subprocess exit codes (e.g. `shll update idea`)
-			// verbatim without duplicating stderr framing.
-			var exitErr *exec.ExitError
-			if errors.As(err, &exitErr) {
-				return &exitCodeError{code: exitErr.ExitCode(), err: errSilent}
+			// verbatim without duplicating stderr framing. Captured brew fallback
+			// errors are NOT DelegatedExitError, so they still print via main.
+			var delegatedErr *idea.DelegatedExitError
+			if errors.As(err, &delegatedErr) {
+				code := delegatedErr.Code
+				if code <= 0 {
+					code = 1
+				}
+				return &exitCodeError{code: code, err: errSilent}
 			}
 			return err
 		},

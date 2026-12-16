@@ -98,12 +98,35 @@ func Update(currentVersion string, skipBrewUpdate bool, out, errOut io.Writer) e
 	return fmt.Errorf("shll not found on PATH: %w", exec.ErrNotFound)
 }
 
+// DelegatedExitError reports a non-zero exit from a delegated updater
+// subprocess (such as `shll update idea`) whose stdio was already streamed
+// directly to the user. Callers use it to distinguish delegated exits from
+// captured Homebrew fallback errors so brew failures are never silenced.
+type DelegatedExitError struct {
+	Code int
+	Err  error
+}
+
+func (e *DelegatedExitError) Error() string { return e.Err.Error() }
+func (e *DelegatedExitError) Unwrap() error { return e.Err }
+
 func runShllUpdate(shllPath string) error {
 	cmd := execCommandContext(context.Background(), shllPath, "update", "idea")
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			code := exitErr.ExitCode()
+			if code <= 0 {
+				code = 1
+			}
+			return &DelegatedExitError{Code: code, Err: exitErr}
+		}
+		return err
+	}
+	return nil
 }
 
 func runBrewUpdate(currentVersion string, skipBrewUpdate bool, out, errOut io.Writer) error {

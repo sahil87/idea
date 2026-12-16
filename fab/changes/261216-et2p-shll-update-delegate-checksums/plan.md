@@ -97,36 +97,40 @@ When `shll` is NOT on `PATH`:
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `isShllInstalled` / `isShllPath` detects binaries under `/shll/bin/`, `/shll/libexec/`, and `$SHLL_HOME/{bin,libexec}`, and `Update` delegates shll-managed and brew-managed binaries to `shll update idea` when `shll` is on `PATH`
-- [ ] A-002 R2: `Update` preserves the standalone `/Cellar/` Homebrew fallback when `shll` is absent from `PATH`, writes an actionable stderr hint + `exec.ErrNotFound` when shll-managed with `shll` absent, and exits 0 with manual guidance on unmanaged/dev binaries
-- [ ] A-003 R3: `idea update` retains `--skip-brew-update`, has updated help text, maps `exec.ErrNotFound` to `errSilent`, and propagates `shll`'s exit code via `execute()` without printing a duplicate `ERROR:` line
-- [ ] A-004 R4: `.github/workflows/release.yml` generates `dist/checksums.txt` using `LC_ALL=C sha256sum idea-*.tar.gz > checksums.txt` and attaches `dist/checksums.txt` alongside `dist/*.tar.gz` in `softprops/action-gh-release` while keeping the Homebrew tap update step intact
-- [ ] A-005 R5: `README.md`, `docs/site/install.md`, `docs/site/skill.md`, and synced `src/cmd/idea/skill/skill.md` accurately document `idea update`, conform to `install-composition` Policy B, and pass `skill_test.go`
+- [x] A-001 R1: `isShllInstalled` / `isShllPath` detects binaries under `/shll/bin/`, `/shll/libexec/`, and `$SHLL_HOME/{bin,libexec}`, and `Update` delegates shll-managed and brew-managed binaries to `shll update idea` when `shll` is on `PATH`
+- [x] A-002 R2: `Update` preserves the standalone `/Cellar/` Homebrew fallback when `shll` is absent from `PATH`, writes an actionable stderr hint + `exec.ErrNotFound` when shll-managed with `shll` absent, and exits 0 with manual guidance on unmanaged/dev binaries
+- [x] A-003 R3: `idea update` retains `--skip-brew-update`, has updated help text, maps `exec.ErrNotFound` to `errSilent`, and propagates `shll`'s exit code via `execute()` without printing a duplicate `ERROR:` line
+- [x] A-004 R4: `.github/workflows/release.yml` generates `dist/checksums.txt` using `LC_ALL=C sha256sum idea-*.tar.gz > checksums.txt` and attaches `dist/checksums.txt` alongside `dist/*.tar.gz` in `softprops/action-gh-release` while keeping the Homebrew tap update step intact
+- [x] A-005 R5: `README.md`, `docs/site/install.md`, `docs/site/skill.md`, and synced `src/cmd/idea/skill/skill.md` accurately document `idea update`, conform to `install-composition` Policy B, and pass `skill_test.go`
 
 ### Behavioral Correctness
 
-- [ ] A-006 R1: When delegating to `shll update idea`, `brew` is never invoked and `--skip-brew-update` is treated as a no-op (not forwarded to `shll`)
-- [ ] A-007 R2: All Homebrew fallback invocations pass non-cancellable, no-deadline `context.Background()` through `execCommandContext` (brew-safety contract pinned by test)
+- [x] A-006 R1: When delegating to `shll update idea`, `brew` is never invoked and `--skip-brew-update` is treated as a no-op (not forwarded to `shll`)
+- [x] A-007 R2: All Homebrew fallback invocations pass non-cancellable, no-deadline `context.Background()` through `execCommandContext` (brew-safety contract pinned by test)
 
 ### Scenario Coverage
 
-- [ ] A-008 R2: Table-driven unit tests in `src/internal/idea/update_test.go` and `src/cmd/idea/main_test.go` exercise all decision-matrix branches, exit-code propagation, and `isShllPath` cases, and `cd src && go test ./...` passes cleanly
+- [x] A-008 R2: Table-driven unit tests in `src/internal/idea/update_test.go` and `src/cmd/idea/main_test.go` exercise all decision-matrix branches, exit-code propagation, and `isShllPath` cases, and `cd src && go test ./...` passes cleanly
 
 ### Edge Cases & Error Handling
 
-- [ ] A-009 R2: Unmanaged dev builds return `nil` with empty stderr even when `shll` is on `PATH` (ensuring `telemetry_test.go`'s `update` case and developer builds degrade cleanly)
-- [ ] A-010 R3: Non-zero exit codes from `shll update idea` propagate verbatim through `execute()` without emitting a redundant `ERROR:` prefix
+- [x] A-009 R2: Unmanaged dev builds return `nil` with empty stderr even when `shll` is on `PATH` (ensuring `telemetry_test.go`'s `update` case and developer builds degrade cleanly)
+- [x] A-010 R3: Non-zero exit codes from `shll update idea` propagate verbatim through `execute()` without emitting a redundant `ERROR:` prefix
 
 ### Code Quality
 
-- [ ] A-011 Pattern consistency: New code follows existing `internal/idea` and `cmd/idea` naming, seam conventions, Constitution Principle IV (`cmd/` thin, logic in `internal/idea`), and Constitution Principle V (table-driven tests, no filesystem mocks)
-- [ ] A-012 No unnecessary duplication: Existing helpers and test harness (`TestHelperProcess`, `execCommandContext`, `brewInstalled`) are extended cleanly without introducing a command-runner abstraction or god functions
+- [x] A-011 Pattern consistency: New code follows existing `internal/idea` and `cmd/idea` naming, seam conventions, Constitution Principle IV (`cmd/` thin, logic in `internal/idea`), and Constitution Principle V (table-driven tests, no filesystem mocks)
+- [x] A-012 No unnecessary duplication: Existing helpers and test harness (`TestHelperProcess`, `execCommandContext`, `brewInstalled`) are extended cleanly without introducing a command-runner abstraction or god functions
 
 ## Notes
 
 - Check items as you review: `- [x]`
 - All acceptance items must pass before `/fab-continue` (hydrate)
 - If an item is not applicable, mark checked and prefix with **N/A**: `- [x] A-NNN **N/A**: {reason}`
+
+## Deletion Candidates
+
+None — this change adds new functionality without making existing code redundant.
 
 ## Assumptions
 
