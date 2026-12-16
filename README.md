@@ -12,7 +12,7 @@ Capture and manage ideas from the command line. A worktree-aware backlog tracker
 curl -fsSL https://shll.ai/install | sh -s -- idea
 ```
 
-Installs idea (plus the shll meta-CLI) via Homebrew, handling tap trust automatically. To install the entire shll toolkit instead:
+Installs idea (plus the shll meta-CLI) directly from GitHub Releases with SHA256 verification. To install the entire shll toolkit instead:
 
 ```sh
 curl -fsSL https://shll.ai/install | sh
@@ -36,9 +36,9 @@ just local-install
 
 Builds the binary and copies it to `~/.local/bin/idea`. Make sure that directory is on your `$PATH`.
 
-To upgrade later: `idea update` (self-upgrades via Homebrew).
+To upgrade later: `idea update` (delegates to `shll update idea`, with a Homebrew fallback for standalone Homebrew installs).
 
-For Homebrew details, manual-build prerequisites, shell completion, and upgrades, see the full [install guide](docs/site/install.md).
+For install details, manual-build prerequisites, shell completion, and upgrades, see the full [install guide](docs/site/install.md).
 
 ## Shell completion
 
@@ -95,7 +95,7 @@ Queries (the `<id>` arg on `show`, `done`, `reopen`, `edit`, `rm`) match against
 | `idea edit <query> "text"` | Replace an idea's description. |
 | `idea rm <query> --yes` | Delete an idea (requires `--yes`/`-y` — or the equivalent `--force` — to confirm; `--dry-run` previews the match without deleting). |
 | `idea promote <query>` | Move an idea to the main worktree's backlog (ID, date, and status preserved; refuses on ID collision). |
-| `idea update` | Self-update via Homebrew. |
+| `idea update` | Self-update via `shll update idea` (with Homebrew fallback). |
 
 Run `idea <command> --help` for inline flag details, browse the [full command reference](https://shll.ai/idea/commands/) on shll.ai, or see [`docs/specs/overview.md`](https://github.com/sahil87/idea/blob/main/docs/specs/overview.md) for the full CLI reference and [`docs/specs/backlog-format.md`](https://github.com/sahil87/idea/blob/main/docs/specs/backlog-format.md) for the file format contract.
 

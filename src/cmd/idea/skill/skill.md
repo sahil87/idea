@@ -33,7 +33,7 @@ selectors below and the persistent `-f/--file` override.
 | `idea prune` | Bulk-remove all done ideas. Bare run is a dry run; `--yes/-y`/`--force` confirms. |
 | `idea promote <query>` | Move an idea to the main worktree's backlog (ID/date/status preserved; refuses on ID collision). `--main`/`--system` are rejected — promote picks its own roots. |
 | `idea fmt` | Rewrite the backlog into canonical form (and adopt bare `- [ ]` checkboxes). `--check` gates without writing. |
-| `idea update` | Self-update the binary via Homebrew. |
+| `idea update` | Self-update via `shll update idea` (Homebrew fallback if `shll` is absent). |
 
 `<query>` matches by 4-char ID or a case-insensitive substring of the text.
 

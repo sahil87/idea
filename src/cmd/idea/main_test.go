@@ -2148,3 +2148,136 @@ func TestDone_BatchSingleBackfillNotice(t *testing.T) {
 		t.Errorf("stdout should carry 2 Done: lines, got %d; stdout=%q", got, stdout)
 	}
 }
+
+// TestUpdate_ShllDelegationCLI verifies end-to-end `idea update` delegation
+// when the compiled binary sits in a real shll/bin layout: delegates to
+// `shll update idea` (including with --skip-brew-update as a no-op), propagates
+// shll's non-zero exit code verbatim without a duplicate `ERROR:` prefix, and
+// exits 1 with an actionable stderr hint (no `ERROR:` prefix) when shll is
+// missing from PATH.
+func TestUpdate_ShllDelegationCLI(t *testing.T) {
+	srcBin := buildBinary(t)
+	binBytes, err := os.ReadFile(srcBin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	shllBinDir := filepath.Join(t.TempDir(), "shll", "bin")
+	if err := os.MkdirAll(shllBinDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	ideaBin := filepath.Join(shllBinDir, "idea")
+	if err := os.WriteFile(ideaBin, binBytes, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	fakeShll := filepath.Join(shllBinDir, "shll")
+	script := "#!/bin/sh\n" +
+		"echo \"fake-shll args: $*\"\n" +
+		"if [ -n \"$FAKE_SHLL_STDERR\" ]; then echo \"$FAKE_SHLL_STDERR\" >&2; fi\n" +
+		"exit \"${FAKE_SHLL_EXIT:-0}\"\n"
+	if err := os.WriteFile(fakeShll, []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	workDir := t.TempDir()
+	emptyPathDir := t.TempDir()
+
+	tests := []struct {
+		name        string
+		args        []string
+		env         []string
+		wantExit    int
+		wantStdout  string
+		wantStderr  string
+		stderrLacks string
+	}{
+		{
+			name:       "delegates to shll update idea",
+			args:       []string{"update"},
+			env:        []string{"PATH=" + shllBinDir + ":/usr/bin:/bin", "HOME=" + workDir},
+			wantExit:   0,
+			wantStdout: "fake-shll args: update idea",
+		},
+		{
+			name:       "accepts --skip-brew-update as no-op",
+			args:       []string{"update", "--skip-brew-update"},
+			env:        []string{"PATH=" + shllBinDir + ":/usr/bin:/bin", "HOME=" + workDir},
+			wantExit:   0,
+			wantStdout: "fake-shll args: update idea",
+		},
+		{
+			name:        "propagates shll exit code without ERROR prefix",
+			args:        []string{"update"},
+			env:         []string{"PATH=" + shllBinDir + ":/usr/bin:/bin", "HOME=" + workDir, "FAKE_SHLL_EXIT=42", "FAKE_SHLL_STDERR=shll failed"},
+			wantExit:    42,
+			wantStderr:  "shll failed",
+			stderrLacks: "ERROR:",
+		},
+		{
+			name:        "shll missing on PATH prints hint and exits 1 without ERROR prefix",
+			args:        []string{"update"},
+			env:         []string{"PATH=" + emptyPathDir, "HOME=" + workDir},
+			wantExit:    1,
+			wantStderr:  "shll not found on PATH",
+			stderrLacks: "ERROR:",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stdout, stderr, err := runSplitEnv(t, ideaBin, workDir, tt.env, tt.args...)
+			if got := exitCodeOf(t, err); got != tt.wantExit {
+				t.Errorf("exit code = %d, want %d\nstdout=%q\nstderr=%q", got, tt.wantExit, stdout, stderr)
+			}
+			if tt.wantStdout != "" && !strings.Contains(stdout, tt.wantStdout) {
+				t.Errorf("stdout = %q, want substring %q", stdout, tt.wantStdout)
+			}
+			if tt.wantStderr != "" && !strings.Contains(stderr, tt.wantStderr) {
+				t.Errorf("stderr = %q, want substring %q", stderr, tt.wantStderr)
+			}
+			if tt.stderrLacks != "" && strings.Contains(stderr, tt.stderrLacks) {
+				t.Errorf("stderr must not contain %q, got: %q", tt.stderrLacks, stderr)
+			}
+		})
+	}
+
+	// Verify standalone Homebrew fallback (binary under /Cellar/, shll absent)
+	// still prints captured brew update/info failure diagnostics to stderr
+	// rather than silencing them via errSilent.
+	cellarBinDir := filepath.Join(t.TempDir(), "Cellar", "idea", "0.0.1", "bin")
+	if err := os.MkdirAll(cellarBinDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	cellarIdea := filepath.Join(cellarBinDir, "idea")
+	if err := os.WriteFile(cellarIdea, binBytes, 0755); err != nil {
+		t.Fatal(err)
+	}
+	brewBinDir := t.TempDir()
+	fakeBrew := filepath.Join(brewBinDir, "brew")
+	brewScript := "#!/bin/sh\necho 'tap refresh failed' >&2\nexit 1\n"
+	if err := os.WriteFile(fakeBrew, []byte(brewScript), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	brewTests := []struct {
+		name       string
+		args       []string
+		wantStderr string
+	}{
+		{name: "brew update failure prints ERROR diagnostic", args: []string{"update"}, wantStderr: "ERROR: brew update failed:"},
+		{name: "brew info failure prints ERROR diagnostic", args: []string{"update", "--skip-brew-update"}, wantStderr: "ERROR: could not determine latest version:"},
+	}
+	for _, tt := range brewTests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := []string{"PATH=" + brewBinDir + ":/usr/bin:/bin", "HOME=" + workDir}
+			_, stderr, err := runSplitEnv(t, cellarIdea, workDir, env, tt.args...)
+			if got := exitCodeOf(t, err); got != 1 {
+				t.Errorf("exit code = %d, want 1; stderr=%q", got, stderr)
+			}
+			if !strings.Contains(stderr, tt.wantStderr) || !strings.Contains(stderr, "tap refresh failed") {
+				t.Errorf("stderr = %q, want %q and %q", stderr, tt.wantStderr, "tap refresh failed")
+			}
+		})
+	}
+}

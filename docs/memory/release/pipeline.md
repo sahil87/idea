@@ -34,9 +34,9 @@ Triggered by `tags: ["v*"]`. The workflow uses the `vX.Y.Z` tag as its build sta
 - `linux/arm64`
 - `linux/amd64`
 
-For each target, it runs `CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -ldflags "-X main.version=$tag" -o dist/idea-$os-$arch/idea ./cmd/idea` (working directory: `src/`), then tars the result into `dist/idea-{os}-{arch}.tar.gz`. Build path `./cmd/idea` matches the source layout described in `cli/structure.md`. Version stamping flows through `-ldflags` into `main.version` (declared in `cmd/idea/main.go`).
+For each target, it runs `CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -ldflags "-X main.version=$tag" -o dist/idea-$os-$arch/idea ./cmd/idea` (working directory: `src/`), then tars the result into `dist/idea-{os}-{arch}.tar.gz`. After building all four targets, it generates `dist/checksums.txt` via `(cd ../dist && LC_ALL=C sha256sum idea-*.tar.gz > checksums.txt)` so `shll`'s direct installer can verify downloads fail-closed across both the GitHub Releases API and the `versions.json` fallback path (261216-et2p). Build path `./cmd/idea` matches the source layout described in `cli/structure.md`. Version stamping flows through `-ldflags` into `main.version` (declared in `cmd/idea/main.go`).
 
-**GitHub Release.** Uses `softprops/action-gh-release` (pinned by SHA) to create the release with all four `.tar.gz` artifacts attached and auto-generated release notes. For minor releases (patch component is `0`), a "release notes base tag" detection step finds the earliest tag of the previous minor version (`vMAJOR.MINOR-1.*`) and passes it as `previous_tag` so the auto-generated notes span the whole minor cycle, not just the patch range.
+**GitHub Release.** Uses `softprops/action-gh-release` (pinned by SHA) to create the release with all four `dist/*.tar.gz` artifacts plus `dist/checksums.txt` attached and auto-generated release notes. For minor releases (patch component is `0`), a "release notes base tag" detection step finds the earliest tag of the previous minor version (`vMAJOR.MINOR-1.*`) and passes it as `previous_tag` so the auto-generated notes span the whole minor cycle, not just the patch range.
 
 **Homebrew tap update.** Final step reads the four tarball SHA256s, clones `sahil87/homebrew-tap` (over HTTPS using `HOMEBREW_TAP_TOKEN`), and runs `sed` over `.github/formula-template.rb` to substitute five placeholders:
 
