@@ -1,101 +1,79 @@
 ---
-description: "Self-update subcommand (`idea update`): Homebrew-backed upgrade flow, non-brew install fallback hint, and the `--skip-brew-update` flag"
+description: "Self-update subcommand (`idea update`): delegation to `shll update idea`, install-origin detection (`shll` + Homebrew `/Cellar/`), standalone Homebrew fallback with no-deadline brew safety, `DelegatedExitError` exit-code propagation, and `--skip-brew-update` compatibility flag"
 type: memory
 ---
 
 # `idea update` Subcommand
 
-`idea update` is a self-update command that upgrades the running binary in place via Homebrew. The cobra wrapper lives at `src/cmd/idea/update.go`; the behavior lives at `src/internal/idea/update.go`. The split follows Constitution Principle IV — `cmd/idea/update.go` contains only the cobra factory plus error mapping, and the `internal/idea` package owns all subprocess invocation, version comparison, and Homebrew detection.
+`idea update` upgrades the running binary in place. The cobra wrapper lives at `src/cmd/idea/update.go` (with exit-code mapping in `src/cmd/idea/main.go`); the behavior lives at `src/internal/idea/update.go`. The split follows Constitution Principle IV — `cmd/idea` contains only flag wiring, help text, and exit-code/error mapping, while `internal/idea` owns install-origin detection, subprocess invocation, and version comparison.
 
-## Purpose
+## Purpose and Decision Matrix
 
-Users invoke `idea update` to refresh their local install to the latest release. The command is a thin wrapper around `brew update --quiet` + `brew info --json=v2 sahil87/tap/idea` + `brew upgrade sahil87/tap/idea`. Update checks run only when the user invokes the subcommand. For non-Homebrew installs (manual `scripts/install.sh`, package managers other than Homebrew, raw `go build` outputs), the command prints a two-line hint (the current version note plus a `brew install sahil87/tap/idea` reinstall pointer) and exits 0 without attempting an upgrade.
+`func Update(currentVersion string, skipBrewUpdate bool, out, errOut io.Writer) error` implements the `shll standards update` invocation contract (261216-et2p):
 
-`idea` reports eligible use. The shared sender treats `update` as a housekeeping verb, so `idea update` sends no ping. [Usage telemetry](/cli/telemetry.md)
+1. **Unmanaged binary (neither `shll`-managed nor Homebrew `/Cellar/`):** writes manual-update guidance (`idea <ver> was not installed via shll or Homebrew.` + `just local-install` pointer) to `out`, leaves `errOut` empty, invokes neither `shll` nor `brew`, and returns `nil` (exit `0`). This covers dev builds and manual installs regardless of whether `shll` is on `PATH`.
+2. **Managed binary (`shll`-managed or Homebrew `/Cellar/`) with `shll` on `PATH`:** delegates up to `shll update idea` (`runShllUpdate`), inheriting `os.Stdin`/`os.Stdout`/`os.Stderr` directly. Delegating Homebrew-installed binaries when `shll` is present lets `shll` migrate legacy tap installs onto direct GitHub Release installs. Non-zero exit codes return `*DelegatedExitError` so `cmd/idea` propagates `shll`'s exit code without duplicate error framing.
+3. **Homebrew `/Cellar/` binary with `shll` absent from `PATH`:** runs the standalone Homebrew fallback (`runBrewUpdate`: `brew update --quiet` unless `skipBrewUpdate`, `brew info --json=v2 sahil87/tap/idea`, version compare, and `brew upgrade sahil87/tap/idea`).
+4. **`shll`-managed binary (not `/Cellar/`) with `shll` absent from `PATH`:** writes an actionable hint (`idea update: shll not found on PATH...`) to `errOut` and returns an error wrapping `exec.ErrNotFound`.
 
-The behavior lives in `func Update(currentVersion string, skipBrewUpdate bool, out, errOut io.Writer) error`. The `skipBrewUpdate` boolean is threaded down from the cobra layer (see [The `--skip-brew-update` flag](#the---skip-brew-update-flag)); the parameter sits between the version input and the output sinks, grouping inputs ahead of writers. `Update` has exactly one caller (`cmd/idea/update.go`).
+`idea` reports eligible use, and the shared sender treats `update` as a housekeeping verb so `idea update` sends no ping. See [Usage telemetry](/cli/telemetry.md).
 
-## The `--skip-brew-update` flag
+## Install-Origin Detection
 
-`update` registers a single local boolean flag, `--skip-brew-update` (default `false`), via `cmd.Flags().BoolVar(&skipBrewUpdate, "skip-brew-update", false, ...)` in the `updateCmd()` factory. It is a local flag on `update`, not a root persistent flag — the persistent flags (`--file`, `--main`, per Constitution III) are reserved for backlog-wide concerns, and this flag is specific to the update path. `RunE` reads the parsed value and passes it as the second argument to `idea.Update(...)`.
+Two detectors classify the running binary:
 
-The flag's effect is narrowly scoped: when `skipBrewUpdate` is `true`, `Update` skips ONLY the internal `brew update --quiet` tap-metadata refresh (the `if !skipBrewUpdate { ... }` guard wraps just that block). Control then flows straight to the `brew info` version check. The `brew info` query, the up-to-date short-circuit, and `brew upgrade` are all unaffected by the flag, as is the non-Homebrew-install short-circuit at the top of `Update`. When the flag is absent (`false`), the brew path runs exactly as it otherwise would: `brew update --quiet`, then `brew info`, then the short-circuit, then `brew upgrade` when versions differ.
+- **`isShllInstalled()`** resolves `os.Executable()` and its `filepath.EvalSymlinks` target, delegating to pure helpers `isShllPath(p, shllHome)` and `isUnderShllHome(p, shllHome)`. A binary is `shll`-managed when either the raw or resolved path contains `/shll/bin/` or `/shll/libexec/`, or resides under `$SHLL_HOME/bin/` or `$SHLL_HOME/libexec/` (also checking `filepath.EvalSymlinks(SHLL_HOME)` for symlinked roots).
+- **`isBrewInstalled()`** resolves `os.Executable()` through `filepath.EvalSymlinks` and checks for `/Cellar/` (e.g. `/opt/homebrew/bin/idea` → `.../Cellar/idea/<version>/bin/idea`).
 
-The flag exists so callers in automated or orchestrated contexts — CI, or a wrapper that has *just* run `brew update` across several brew-installed tools — can suppress the redundant tap-metadata refresh and its per-tap network round-trip. The flag name and semantics are fixed by a cross-toolkit contract shared by sibling tools, so the spelling and behavior are not repo-specific.
+Path-resolution errors return `false` defensively so an unknown binary falls back to manual-update guidance rather than invoking a package manager blindly.
 
-## Homebrew detection
+## The `--skip-brew-update` Flag
 
-`isBrewInstalled()` decides whether to take the brew code path. The check is a substring match against the resolved real path of the running binary:
+`update` registers a local boolean flag `--skip-brew-update` (default `false`) in `updateCmd()`. It is a local flag on `update`, not a root persistent flag.
 
-1. `os.Executable()` returns the path to the current binary.
-2. `filepath.EvalSymlinks(self)` resolves through any wrapper symlinks (e.g. `/opt/homebrew/bin/idea` → `.../Cellar/idea/<version>/bin/idea`).
-3. The resolved path is checked for the substring `/Cellar/`.
+- **Under `shll` delegation:** accepted as a compatibility no-op (not forwarded to `shll`) so older `shll` releases calling `idea update --skip-brew-update` succeed without an unknown-flag error.
+- **Under the standalone Homebrew fallback:** skips only the internal `brew update --quiet` tap-metadata refresh; `brew info`, the up-to-date short-circuit, and `brew upgrade` still run.
 
-Either step returning an error is treated as "not a Homebrew install" — `isBrewInstalled` returns `false`. This is deliberately defensive: if path resolution is broken we would rather print the manual-update hint than spawn `brew` against a binary whose origin we cannot determine.
+## Formula Reference and Version Comparison (Homebrew Fallback)
 
-## Formula reference
+Every `brew` invocation uses the fully-qualified tap constant `brewFormula = "sahil87/tap/idea"` to prevent collisions with any core formula.
 
-Every `brew` invocation that takes a formula argument uses the fully-qualified tap name `sahil87/tap/idea`, declared as the package-level constant `brewFormula`. Bare `idea` is never used. The fully-qualified form disambiguates against any same-named core formula that could otherwise shadow the tap on `brew info idea`. The same string also appears verbatim in the non-Homebrew hint (`brew install sahil87/tap/idea`).
+`normalizeVersion(v string) string` strips a single leading `"v"` for byte-equality comparison between the tag-stamped binary version (`vX.Y.Z`) and `brew info --json=v2`'s `formulae[0].versions.stable` (`X.Y.Z`).
 
-## Version comparison
+## No-Deadline Brew-Safety Contract
 
-`normalizeVersion(v string) string` strips a single leading `"v"` and returns the rest unchanged. There is no semver parsing — equality after a one-character strip is sufficient because both sides of the comparison originate from the same canonical artifact. The release tag is the source of truth: `scripts/release.sh` pushes `vX.Y.Z`, the CI workflow stamps it via `-ldflags "-X main.version=vX.Y.Z"`, and `brew info --json=v2` reports the bare `X.Y.Z` from the published formula. After stripping a leading `v` from each side, byte equality is correct by construction.
+All three Homebrew fallback subprocesses (`brew update --quiet`, `brew info --json=v2 sahil87/tap/idea`, `brew upgrade sahil87/tap/idea`) run under `context.Background()` via `execCommandContext` — never a deadline-carrying or cancellable context. Per `shll standards update`, no code path may send `SIGKILL` to `brew` mid-transaction (`unlink`/`link` interruption corrupts the keg). Ctrl-C (`SIGINT`) remains the user's escape hatch.
 
-The normalization also tolerates `""` and `"v"` (both → `""`) and only ever strips the first `v` (so `"vvv1.0.0"` becomes `"vv1.0.0"`).
+## I/O Routing and Error / Exit-Code Mapping
 
-## No-deadline brew-safety contract
+- **Wrapper messages** (manual-update hint, Homebrew progress lines) write to `out`; missing-tool hints (`shll not found on PATH`, `brew not found on PATH`) write to `errOut`.
+- **`shll update idea` and `brew upgrade`** inherit `os.Stdin`/`os.Stdout`/`os.Stderr` directly so tty-aware progress renders cleanly.
+- **`brew update` and `brew info`** capture output/stderr so `runBrewUpdate` can parse JSON and include diagnostic detail in returned errors.
+- **Silent errors and exit codes (`cmd/idea`):**
+  - Missing `shll` or `brew` returns an `exec.ErrNotFound`-wrapping error after writing its hint to `errOut`; `cmd/idea/update.go` maps `errors.Is(err, exec.ErrNotFound)` to `errSilent` (exit `1`, no extra `ERROR:` line).
+  - Non-zero exits from `shll update idea` return `*idea.DelegatedExitError{Code, Err}` (with non-positive signal codes clamped to `1`). `cmd/idea/update.go` maps `*idea.DelegatedExitError` to `&exitCodeError{code, err: errSilent}`, which `execute()` in `src/cmd/idea/main.go` returns verbatim without printing a redundant `ERROR:` prefix.
+  - Captured `brew update` and `brew info` errors are **not** `*idea.DelegatedExitError`, so `execute()` prints their `ERROR: ...` diagnostics to stderr as usual.
 
-All three brew subprocesses — `brew update --quiet`, `brew info --json=v2 sahil87/tap/idea`, and `brew upgrade sahil87/tap/idea` — run under `context.Background()`, passed at every call site through the `execCommandContext(ctx, ...)` seam. No `context.WithTimeout` (or any other deadline-carrying context) wraps a brew subprocess, and there are no timeout constants.
+## Test Seams and Coverage
 
-The prohibition is a MUST-level clause of the toolkit update standard's brew-handling safety article: no code path may send `SIGKILL` to a package-manager subprocess mid-transaction, and `brew upgrade` may not carry a short hard timeout. `exec.CommandContext`'s default cancel function sends `os.Kill` (SIGKILL) when its context's deadline fires. A SIGKILL landing between brew's `unlink` and `link` steps corrupts the keg (leaving a half-installed binary — `zsh: permission denied: <tool>`), which is the exact failure the standard cites as its motivating incident. With `context.Background()` the cancel path is never armed, so `exec.CommandContext` behaves identically to `exec.Command` on the success path — no bound ever fires.
+Four package-level indirection vars sit in `src/internal/idea/update.go` (`execCommandContext`, `brewInstalled`, `shllInstalled`, `lookPath`), restored via `stubUpdateSeams(t)` in `src/internal/idea/update_test.go`. Table-driven unit tests cover `isShllPath` (including symlinked `SHLL_HOME`), `shll` delegation for both `shll`-managed and brew-managed installs, `--skip-brew-update` no-op vs. Homebrew fallback, `*DelegatedExitError` propagation, brew fallback error preservation, missing-`shll` handling, unmanaged dev-build degradation, and the non-cancellable / no-deadline brew `ctx` contract. `TestUpdate_ShllDelegationCLI` in `src/cmd/idea/main_test.go` exercises the compiled binary end-to-end inside real `shll/bin/` and `Cellar/` temp directories.
 
-Ctrl-C is the user's escape hatch: SIGINT reaches the foreground process group, brew traps it and unwinds cleanly. `brew upgrade` inherits the tty (`os.Stdin/Stdout/Stderr`, see I/O routing below), so a slow upgrade is visible rather than a silent hang; `brew update`/`brew info` run after the wrapper prints `Checking for updates...`, so the user knows what is running.
+## Design Decisions
 
-### Design Decisions
-
-**Decision**: Remove deadlines entirely (pass `context.Background()`) rather than replace them with a generous SIGTERM+grace bound.
-**Why**: The standard's verification checklist requires "No code path sends SIGKILL to brew," which is only strictly satisfiable by having no kill path at all — Go's graceful pattern (`cmd.Cancel` = SIGTERM + `cmd.WaitDelay`) still escalates to SIGKILL once the grace elapses. The standard itself points away from bounding the call at all, and Ctrl-C remains the escape hatch. All three brew calls are treated uniformly (`brew update` and `brew info` also mutate/read tap state, so the unqualified "no SIGKILL to brew" clause applies to every call, and uniform treatment is simpler than a per-call split).
-**Rejected**: A SIGTERM + `WaitDelay` grace bound — still ends in a SIGKILL after the grace, so it fails the checklist's unqualified clause. `HOMEBREW_NO_GITHUB_API=1` — the standard suggests it only for tools that must bound the call; with no bound it is unnecessary.
+### Remove Deadlines on Brew Subprocesses Rather Than Adding SIGTERM+Grace Bounds
+**Decision**: Pass `context.Background()` to every brew subprocess rather than a timeout with SIGTERM + grace.
+**Why**: `shll standards update` requires that no code path send `SIGKILL` to `brew`; Go's `cmd.Cancel` + `WaitDelay` still escalates to `SIGKILL` after grace expires. Treating all three brew calls uniformly keeps the contract simple and verifiable.
+**Rejected**: `SIGTERM` + `WaitDelay` grace bound (still escalates to `SIGKILL`); `HOMEBREW_NO_GITHUB_API=1` (unnecessary without a timeout).
 *Introduced by*: 260719-6gjq-update-version-standards-conformance
 
-## I/O routing
-
-The command makes a deliberate split between small wrapper messages and large tty-aware subprocess streams:
-
-- **Wrapper messages** (`Current version: ...`, `Already up to date (...).`, `Updating ... → v...`, `Updated to v...`, the non-Homebrew hint) are written to the `out io.Writer` parameter.
-- **Error hints** (`idea update: brew not found on PATH.`) are written to the `errOut io.Writer` parameter.
-- **`brew update` and `brew info` streams** are captured (via `exec.CommandContext.Output()` / `.Run()`) and never routed through `out`/`errOut`. `brew info` output is parsed for `formulae[0].versions.stable`; `brew update` output is discarded.
-- **`brew upgrade` streams** inherit `os.Stdin` / `os.Stdout` / `os.Stderr` directly. Brew's tty-aware progress and colored output need a real terminal handle; piping through `out`/`errOut` would defeat that.
-
-The cobra `RunE` passes `cmd.OutOrStdout()` / `cmd.ErrOrStderr()` so production callers route to the real terminal while tests can substitute `bytes.Buffer` for the wrapper messages.
-
-`--skip-brew-update` does not alter any of this routing. When the flag is set, the only difference is that the captured `brew update` subprocess is never spawned; every remaining stream (captured `brew info`, stdio-inheriting `brew upgrade`, wrapper messages to `out`/`errOut`) is routed exactly as above.
-
-## Error mapping: the `errSilent` sentinel
-
-When `brew` is missing on `PATH`, the internal `Update` function writes `idea update: brew not found on PATH.` to `errOut` itself, then returns the original `exec.ErrNotFound`-wrapping error. The cobra `RunE` in `cmd/idea/update.go` detects this case via `errors.Is(err, exec.ErrNotFound)` and returns the `cmd/idea`-package-local sentinel `errSilent` (declared in `main.go`). The top-level error handler in `main()` checks `errors.Is(err, errSilent)` and skips its own `ERROR: ...` line, exiting non-zero without duplicating the message.
-
-The pattern is selective by design: `cmd.SilenceErrors = true` would suppress the cobra error printer for every error returned by `update`, including legitimate ones like `brew upgrade failed`. The sentinel approach silences only the cases where the internal package has already printed a user-facing message. Future cobra subcommands that want the same "internal package owns the error message, cobra stays quiet" pattern should follow the same shape: have the internal package write its hint to its `errOut` parameter, return an error the wrapper can identify (a sentinel or a wrapping error type), and map it to `errSilent` in `RunE`. See change `260508-5bw2-add-update-subcommand` for the originating context.
-
-## Test seam for the brew path
-
-The brew code path is unreachable under `go test` by default: `isBrewInstalled()` returns `false` for the test binary (it lives under a temp dir, not `/Cellar/`), and `Update` would otherwise shell out to real `brew`. To make the brew path testable — specifically to assert *which* `brew` subprocesses run for a given flag value — two package-level indirection vars sit at the top of `internal/idea/update.go`:
-
-```go
-var (
-	execCommandContext = exec.CommandContext
-	brewInstalled      = isBrewInstalled
-)
-```
-
-`Update` and `brewLatestVersion` call `execCommandContext(...)` at all three brew call sites (`update`, `upgrade`, `info`) and `Update` calls `brewInstalled()` instead of `isBrewInstalled()` directly. In production these resolve to the stdlib function and the real detector, so runtime behavior is identical. These are NOT a command-runner abstraction or an `internal/proc` wrapper — `os/exec` remains the mechanism. The minimal seam is deliberate: refactoring the subprocess convention is explicitly out of scope, and a one-domain package does not warrant a runner interface (the same reasoning that keeps update logic in `internal/idea` rather than a separate `internal/update` package — Constitution Principle IV).
-
-Tests stub both vars (restoring them via `defer`) to force the brew path and record invocations. `TestUpdateSkipBrewUpdate` in `update_test.go` is the table-driven exercise of the flag: it sets `brewInstalled` to return `true` and `execCommandContext` to a recorder that captures a `brewCall{sub, ctx}` per invocation — the brew subcommand plus the `ctx` the call site passed through the seam — and re-executes the test binary with `-test.run=TestHelperProcess` (the canonical stdlib fake-exec idiom, guarded by `GO_WANT_HELPER_PROCESS=1`). The helper process fakes `brew info` with valid `--json=v2` output reporting a stable version (`9.9.9`) that differs from the test's current version so the upgrade path is taken, and exits 0 for `update`/`upgrade`. The table asserts that the flag-absent row records `update`, while both rows record `info` and `upgrade` — proving the skip omits only the tap-metadata refresh. (260531-t2ov-skip-brew-update-flag)
-
-The recorded `ctx` is the assertion surface for the no-deadline brew-safety contract (above): the same loop asserts every recorded brew invocation's `ctx.Deadline()` reports no deadline (`ok == false`) across both table rows and all three subcommands (`update`, `info`, `upgrade`). Reintroducing a `context.WithTimeout` around any brew call site fails this assertion. (260719-6gjq-update-version-standards-conformance)
+### Isolate Delegated `shll` Exit Codes with `DelegatedExitError` and `exitCodeError`
+**Decision**: Return `*idea.DelegatedExitError` from `runShllUpdate` (clamping non-positive codes to `1`) and map only that type in `cmd/idea/update.go` to `cmd/idea`-local `exitCodeError{code, err: errSilent}`, handled by `execute()` in `src/cmd/idea/main.go`.
+**Why**: Keeps exit-code policy in `cmd/idea` (Constitution Principle IV), propagates `shll`'s exit code verbatim without duplicate `ERROR:` lines, and prevents `errors.As(..., &exec.ExitError)` from accidentally silencing captured `brew update` / `brew info` errors on the standalone Homebrew fallback.
+**Rejected**: Matching raw `*exec.ExitError` in `cmd/idea/update.go` (silences `%w`-wrapped brew fallback failures); formatting `shll` exit errors as plain strings in `internal/idea` (flattens exit codes to `1` and double-prints `ERROR:`).
+*Introduced by*: 261216-et2p-shll-update-delegate-checksums
 
 ## Cross-references
 
-- Release pipeline that publishes the Homebrew formula consumed by this command: `../release/pipeline.md`.
-- Source-tree placement (`cmd/idea/update.go`, `internal/idea/update.go`, `internal/idea/update_test.go`): `structure.md`.
-- Constitution Principle IV and Dependency Discipline in `fab/project/constitution.md`.
+- Release pipeline that publishes platform tarballs, `checksums.txt`, and the Homebrew formula: [pipeline](/release/pipeline.md).
+- Source-tree placement (`cmd/idea/update.go`, `internal/idea/update.go`, `internal/idea/update_test.go`): [structure](/cli/structure.md).
+- Constitution Principles IV, V, and Toolkit Standards in `fab/project/constitution.md`.
