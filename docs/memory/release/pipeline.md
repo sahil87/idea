@@ -1,11 +1,11 @@
 ---
-description: "Tag-driven releases, GitHub Actions builds and publishing, Homebrew tap updates, version stamps and telemetry eligibility, and shll.ai's scheduled help-dump pull"
+description: "Tag-driven releases, GitHub Actions builds and publishing (tarballs + checksums.txt), version stamps and telemetry eligibility, and shll.ai's scheduled help-dump pull"
 type: memory
 ---
 
 # Release Pipeline
 
-`idea` is released independently via a tag-driven pipeline: a local script cuts and pushes a semver tag, GitHub Actions takes over from the tag push to cross-compile, publish a GitHub Release, and update the Homebrew tap formula.
+`idea` is released independently via a tag-driven pipeline: a local script cuts and pushes a semver tag, and GitHub Actions takes over from the tag push to cross-compile and publish a GitHub Release with platform tarballs and `checksums.txt`.
 
 ## Flow
 
@@ -36,14 +36,7 @@ Triggered by `tags: ["v*"]`. The workflow uses the `vX.Y.Z` tag as its build sta
 
 For each target, it runs `CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -ldflags "-X main.version=$tag" -o dist/idea-$os-$arch/idea ./cmd/idea` (working directory: `src/`), then tars the result into `dist/idea-{os}-{arch}.tar.gz`. After building all four targets, it generates `dist/checksums.txt` via `(cd ../dist && LC_ALL=C sha256sum idea-*.tar.gz > checksums.txt)` so `shll`'s direct installer can verify downloads fail-closed across both the GitHub Releases API and the `versions.json` fallback path (261216-et2p). Build path `./cmd/idea` matches the source layout described in `cli/structure.md`. Version stamping flows through `-ldflags` into `main.version` (declared in `cmd/idea/main.go`).
 
-**GitHub Release.** Uses `softprops/action-gh-release` (pinned by SHA) to create the release with all four `dist/*.tar.gz` artifacts plus `dist/checksums.txt` attached and auto-generated release notes. For minor releases (patch component is `0`), a "release notes base tag" detection step finds the earliest tag of the previous minor version (`vMAJOR.MINOR-1.*`) and passes it as `previous_tag` so the auto-generated notes span the whole minor cycle, not just the patch range.
-
-**Homebrew tap update.** Final step reads the four tarball SHA256s, clones `sahil87/homebrew-tap` (over HTTPS using `HOMEBREW_TAP_TOKEN`), and runs `sed` over `.github/formula-template.rb` to substitute five placeholders:
-
-- `VERSION_PLACEHOLDER` → version string (no `v` prefix)
-- `SHA_DARWIN_ARM64`, `SHA_DARWIN_AMD64`, `SHA_LINUX_ARM64`, `SHA_LINUX_AMD64` → tarball SHA256s
-
-The substituted formula is written to `/tmp/homebrew-tap/Formula/idea.rb`, committed as `idea v${version}` (author: `github-actions[bot]`), and pushed. This is the **final** step of the release workflow.
+**GitHub Release.** Uses `softprops/action-gh-release` (pinned by SHA) to create the release with all four `dist/*.tar.gz` artifacts plus `dist/checksums.txt` attached and auto-generated release notes. For minor releases (patch component is `0`), a "release notes base tag" detection step finds the earliest tag of the previous minor version (`vMAJOR.MINOR-1.*`) and passes it as `previous_tag` so the auto-generated notes span the whole minor cycle, not just the patch range. This is the final step of the release workflow (261217-kkof).
 
 ### shll.ai command reference: pull model (idea no longer pushes)
 
@@ -61,11 +54,9 @@ Beyond the `help-dump` JSON, shll.ai also **pulls and renders this repo's `READM
 
 The authoritative rules live in shll.ai's README-extraction contract — do not duplicate them here, follow the source: <https://github.com/sahil87/shll.ai/blob/main/docs/specs/readme-extraction-contract.md> (per-tool table + §Producer conformance directive). Established by change `260608-3ra7`.
 
-## Secrets
+## Permissions
 
-`HOMEBREW_TAP_TOKEN` must have `contents: write` permission on `sahil87/homebrew-tap`. The same token already powers the `hop` and `fab-kit` releases — there is one shared token across the maintainer's single-binary Go releases, set per-repo.
-
-The release workflow declares `permissions: contents: write` for the in-repo GitHub Release creation step.
+The release workflow declares `permissions: contents: write` for the in-repo GitHub Release creation step and requires no cross-repo push secrets.
 
 ## Local install path (no release needed)
 
@@ -80,11 +71,16 @@ The telemetry library treats only `x.y.z` stamps, with an optional leading `v`, 
 - `scripts/release.sh` — tag cutter (local).
 - `scripts/build.sh` — local cross-compile-free build with `git describe`-derived version stamp.
 - `scripts/install.sh` — `build.sh` + copy to `~/.local/bin/idea`.
-- `.github/workflows/release.yml` — CI release pipeline (cross-compile, GitHub Release, Homebrew tap update).
-- `.github/formula-template.rb` — Homebrew formula with five sed placeholders.
+- `.github/workflows/release.yml` — CI release pipeline (cross-compile and GitHub Release with `checksums.txt`).
 - `justfile` — wrapper recipes (`build`, `local-install`, `test`, `release`).
 
 ## Design Decisions
+
+### Release Pipeline Ends at GitHub Release (No Homebrew Tap Push)
+**Decision**: End `.github/workflows/release.yml` at `Create GitHub Release` (platform tarballs + `checksums.txt`) with no `.github/formula-template.rb` or external tap-push step.
+**Why**: `shll` installs and upgrades binaries directly from GitHub Releases using `checksums.txt`, `https://shll.ai/versions.json` reads directly from the GitHub Releases API, and `sahil87/homebrew-tap` is frozen as a legacy migration bridge. Omitting tap pushes eliminates cross-repo push fragility and external write secrets from release CI.
+**Rejected**: Keeping a gated or manual Homebrew tap-update step — retains dead maintenance overhead and a cross-repo write secret for a frozen tap.
+*Introduced by*: 261217-kkof-drop-homebrew-tap-ci
 
 - **260603-wtjc — retired the release-side help-dump push to shll.ai.** The release workflow used to walk the Cobra tree, write `help/idea.json`, and open an auto-merged PR into `sahil87/shll.ai` via a `sahil87` PAT (`SHLLAI_TOKEN`). That step was removed once shll.ai went to a pull model: shll.ai now `brew install`s `idea`, runs `idea help-dump`, and commits the JSON on its own schedule, so the push raced/duplicated the pull and kept an unnecessary cross-repo write path and credential alive. *Transport only* — the `help-dump` command and its JSON contract are unchanged (`schema_version` still `1`). **Follow-up (manual, not done by the PR):** delete the now-unused repo secret — `gh secret delete SHLLAI_TOKEN --repo sahil87/idea` — no workflow references it.
 - **260608-3ra7 — conformed the repo to shll.ai's README-extraction contract.** Absolutized the README's external `docs/specs/` links (relative links 404 on the rendered page) and added a `docs/site/**` tree (`install.md`, `workflows.md`) that shll.ai pulls and renders at `/idea/install` and `/idea/workflows` (the current `/idea/*` scheme; the `/tools/idea/*` form these were originally documented under is now a redirect stub — see below). *Repo structure only* — no Go code, tests, CLI behavior, or CI changed. The durable editing constraints this imposes (absolute external links, no reserved page slugs, no mermaid/theme-fragments) are captured above under "shll.ai tool page: README + `docs/site/**` are also pulled and rendered"; the authoritative rules stay in the shll.ai contract, not duplicated here.

@@ -5,7 +5,7 @@ type: memory
 
 # CI Pipeline
 
-`idea` runs pre-merge continuous integration via `.github/workflows/ci.yml`: every pull request and every push to `main` is gated on a gofmt/vet/test run. This is distinct from the tag-driven *release* pipeline (`../release/pipeline.md`) — CI validates changes **before** merge; release ships artifacts **after** a tag is pushed. The two never overlap (CI does not build binaries, touch tags, or update the Homebrew tap).
+`idea` runs pre-merge continuous integration via `.github/workflows/ci.yml`: every pull request and every push to `main` is gated on a gofmt/vet/test run. This is distinct from the tag-driven *release* pipeline (`../release/pipeline.md`) — CI validates changes **before** merge; release ships artifacts **after** a tag is pushed. The two never overlap (CI does not build binaries or touch tags).
 
 The workflow mirrors the sibling `wt` repo's `ci.yml` verbatim — `idea` and `wt` share an identical `src/`-rooted single-`go.mod` layout, so the file is drop-in with no path changes. Reproducing wt's proven workflow (same action SHAs, same `src`-rooted steps) avoids bespoke-workflow drift between the two repos.
 

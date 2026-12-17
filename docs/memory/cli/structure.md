@@ -47,11 +47,10 @@ The module path is `github.com/sahil87/idea` (matches the GitHub repo URL). Dire
 
 ## Why this shape
 
-`idea` is a single binary released independently via Homebrew tap. `hop`'s layout is the proven shape for that pattern in this account, and every piece of release machinery is built around it:
+`idea` is a single binary released independently via GitHub Releases. `hop`'s layout is the proven shape for that pattern in this account, and every piece of release machinery is built around it:
 
 - `scripts/build.sh` runs `go build ... ./cmd/idea` from inside `src/`.
 - `.github/workflows/release.yml` cross-compiles `./cmd/idea` per platform and tars the binary into `idea-{os}-{arch}.tar.gz`.
-- `.github/formula-template.rb` ships `bin.install "idea"`.
 - `justfile` test recipe runs `cd src && go test ./...`.
 
 All of these reference `cmd/idea` (not `cmd/`) and assume a single repo-level `go.mod`. The layout and the release pipeline are coupled by design — see `../release/pipeline.md`.
@@ -401,7 +400,6 @@ This wiring is required because `idea` is released independently:
 
 1. `scripts/build.sh` injects the version via `-ldflags "-X main.version=${VERSION}"` (where `VERSION` comes from `git describe --tags --always`).
 2. `.github/workflows/release.yml` does the same per cross-compile target, using the tag name.
-3. `.github/formula-template.rb`'s `test do` block runs `#{bin}/idea --version` as the Homebrew install-time check; without the wiring, that test would fail and the formula install would be marked broken.
 
 ## Design Decisions
 
@@ -425,7 +423,7 @@ This wiring is required because `idea` is released independently:
 
 ## Cross-references
 
-- Release pipeline that consumes this layout (build path, version stamping, Homebrew formula); shll.ai pulls the command reference via `idea help-dump` (the release does not publish it): `../release/pipeline.md`.
+- Release pipeline that consumes this layout (build path, version stamping); shll.ai pulls the command reference via `idea help-dump` (the release does not publish it): `../release/pipeline.md`.
 - Self-update subcommand built on top of the Homebrew tap (`update.go` / `internal/idea/update.go`): `update.md`.
 - `idea list`/`ls` TTY-aware rendering contract — truncation, `--full`, the `[id...]` filter, the `--stale` age filter, color, and whole-line age dimming (`list.go` / `internal/idea/term.go` / `internal/idea/stale.go`): `list.md`.
 - Bulk-remove subcommand (`prune.go` / `idea.Prune`): dry-run/`--force` contract, the count header + interactive `[y/N]` confirm, output channels, and the deliberate non-archival design: `prune.md`.
