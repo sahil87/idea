@@ -22,4 +22,4 @@ fkf_version: "0.1"
 |--------|-------------|
 | [ci](ci/index.md) | Pre-merge CI workflow (`ci.yml`): gofmt/vet/test on PRs and push-to-`main`, plus the `ci-gate` stable required status check — distinct from the tag-driven release pipeline |
 | [cli](cli/index.md) | CLI source structure (cmd/idea + internal/idea + version wiring), the backlog line lifecycle (lenient-read / canonical-write parse-format-save contract incl. the escaped-text convention for multiline ideas), and per-subcommand notes |
-| [release](release/index.md) | Tag-driven release pipeline (release.sh + GitHub Actions + Homebrew tap) and the shll.ai pull relationship (help-dump JSON + README/`docs/site/**` rendering) |
+| [release](release/index.md) | Tag-driven release pipeline (release.sh + GitHub Actions) and the shll.ai pull relationship (help-dump JSON + README/`docs/site/**` rendering) |

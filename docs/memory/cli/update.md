@@ -74,6 +74,6 @@ Four package-level indirection vars sit in `src/internal/idea/update.go` (`execC
 
 ## Cross-references
 
-- Release pipeline that publishes platform tarballs, `checksums.txt`, and the Homebrew formula: [pipeline](/release/pipeline.md).
+- Release pipeline that publishes platform tarballs and `checksums.txt`: [pipeline](/release/pipeline.md).
 - Source-tree placement (`cmd/idea/update.go`, `internal/idea/update.go`, `internal/idea/update_test.go`): [structure](/cli/structure.md).
 - Constitution Principles IV, V, and Toolkit Standards in `fab/project/constitution.md`.

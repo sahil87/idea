@@ -1,5 +1,5 @@
 ---
-description: "Tag-driven release pipeline (release.sh + GitHub Actions + Homebrew tap) and the shll.ai pull relationship (help-dump JSON + README/`docs/site/**` rendering)"
+description: "Tag-driven release pipeline (release.sh + GitHub Actions) and the shll.ai pull relationship (help-dump JSON + README/`docs/site/**` rendering)"
 ---
 # Release Documentation
 
@@ -11,4 +11,4 @@ description: "Tag-driven release pipeline (release.sh + GitHub Actions + Homebre
 
 | File | Description |
 |------|-------------|
-| [pipeline](pipeline.md) | Tag-driven releases, GitHub Actions builds and publishing, Homebrew tap updates, version stamps and telemetry eligibility, and shll.ai's scheduled help-dump pull |
+| [pipeline](pipeline.md) | Tag-driven releases, GitHub Actions builds and publishing (tarballs + checksums.txt), version stamps and telemetry eligibility, and shll.ai's scheduled help-dump pull |
