@@ -75,34 +75,34 @@ The Go source and test suite under `src/` MUST remain unmodified and pass `go ve
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `.github/workflows/release.yml` has no `Update Homebrew tap` step and ends cleanly after `Create GitHub Release` with all prior steps (checkout, manual tag creation, setup-go, version extraction, cross-compile + `checksums.txt`, release-notes base tag, GitHub Release) preserved
-- [ ] A-002 R2: `.github/formula-template.rb` is deleted from the repository
-- [ ] A-003 R3: `scripts/release.sh` and `justfile` no longer mention updating the Homebrew tap and accurately state that CI cross-compiles and creates the GitHub Release
-- [ ] A-004 R4: `cd src && gofmt -l .`, `go vet ./...`, and `go test ./...` pass with zero Go source modifications
+- [x] A-001 R1: `.github/workflows/release.yml` has no `Update Homebrew tap` step and ends cleanly after `Create GitHub Release` with all prior steps (checkout, manual tag creation, setup-go, version extraction, cross-compile + `checksums.txt`, release-notes base tag, GitHub Release) preserved
+- [x] A-002 R2: `.github/formula-template.rb` is deleted from the repository
+- [x] A-003 R3: `scripts/release.sh` and `justfile` no longer mention updating the Homebrew tap and accurately state that CI cross-compiles and creates the GitHub Release
+- [x] A-004 R4: `cd src && gofmt -l .`, `go vet ./...`, and `go test ./...` pass with zero Go source modifications
 
 ### Behavioral Correctness
 
-- [ ] A-005 R1: `.github/workflows/release.yml` parses as valid YAML and retains `permissions: contents: write`, `workflow_dispatch`, and `dist/checksums.txt` release attachment
-- [ ] A-006 R3: `bash -n scripts/release.sh` succeeds and `scripts/release.sh --help` exits 0 with usage output intact
+- [x] A-005 R1: `.github/workflows/release.yml` parses as valid YAML and retains `permissions: contents: write`, `workflow_dispatch`, and `dist/checksums.txt` release attachment
+- [x] A-006 R3: `bash -n scripts/release.sh` succeeds and `scripts/release.sh --help` exits 0 with usage output intact
 
 ### Removal Verification
 
-- [ ] A-007 R1: No file under `.github/workflows/` references `HOMEBREW_TAP_TOKEN`, `homebrew-tap`, or `Formula/idea.rb`
-- [ ] A-008 R2: No file under `.github/`, `scripts/`, `justfile`, or `src/` references `formula-template.rb`
+- [x] A-007 R1: No file under `.github/workflows/` references `HOMEBREW_TAP_TOKEN`, `homebrew-tap`, or `Formula/idea.rb`
+- [x] A-008 R2: No file under `.github/`, `scripts/`, `justfile`, or `src/` references `formula-template.rb`
 
 ### Scenario Coverage
 
-- [ ] A-009 R4: `idea update` tests in `src/internal/idea/update_test.go` and `src/cmd/idea/main_test.go` continue to pass unchanged
+- [x] A-009 R4: `idea update` tests in `src/internal/idea/update_test.go` and `src/cmd/idea/main_test.go` continue to pass unchanged
 
 ### Code Quality
 
-- [ ] A-010 Pattern consistency: Edited workflow, shell script, and justfile preserve existing formatting, indentation, and comment style
-- [ ] A-011 No unnecessary duplication: No redundant steps, comments, or helper artifacts introduced
-- [ ] A-012 Readability and maintainability: Comments and status messages accurately match actual CI behavior
+- [x] A-010 Pattern consistency: Edited workflow, shell script, and justfile preserve existing formatting, indentation, and comment style
+- [x] A-011 No unnecessary duplication: No redundant steps, comments, or helper artifacts introduced
+- [x] A-012 Readability and maintainability: Comments and status messages accurately match actual CI behavior
 
 ### Security
 
-- [ ] A-013 R1: No secret reference (`secrets.HOMEBREW_TAP_TOKEN`) or cross-repo write credential remains in `.github/workflows/release.yml`
+- [x] A-013 R1: No secret reference (`secrets.HOMEBREW_TAP_TOKEN`) or cross-repo write credential remains in `.github/workflows/release.yml`
 
 ## Notes
 
