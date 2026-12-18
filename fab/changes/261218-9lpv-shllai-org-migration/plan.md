@@ -64,27 +64,27 @@ When a `shll`-managed `idea` binary runs `idea update` without `shll` on `PATH`,
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `src/internal/idea/update.go:97` prints `https://shll.ai/install` in the missing-`shll` stderr hint while `const brewFormula = "sahil87/tap/idea"` on line 37 is preserved
-- [ ] A-002 R2: `README.md` badges and all GitHub repo links point to `shllai/idea` or `shllai/shll-cli`, install commands use `https://shll.ai/install`, and the HexoKit blockquote and `telemetry.hexokit.com` link remain intact
-- [ ] A-003 R3: `docs/site/install.md` links `shll shell-install` to `shllai/shll-cli`, `docs/site/workflows.md` links `backlog-format.md` to `shllai/idea`, and `docs/site/skill.md` remains byte-identical to `src/cmd/idea/skill/skill.md`
-- [ ] A-004 R4: `fab/project/constitution.md` § Toolkit Standards references `shllai/shll-cli` with Governance metadata unchanged
+- [x] A-001 R1: `src/internal/idea/update.go:97` prints `https://shll.ai/install` in the missing-`shll` stderr hint while `const brewFormula = "sahil87/tap/idea"` on line 37 is preserved
+- [x] A-002 R2: `README.md` badges and all GitHub repo links point to `shllai/idea` or `shllai/shll-cli`, install commands use `https://shll.ai/install`, and the HexoKit blockquote and `telemetry.hexokit.com` link remain intact
+- [x] A-003 R3: `docs/site/install.md` links `shll shell-install` to `shllai/shll-cli`, `docs/site/workflows.md` links `backlog-format.md` to `shllai/idea`, and `docs/site/skill.md` remains byte-identical to `src/cmd/idea/skill/skill.md`
+- [x] A-004 R4: `fab/project/constitution.md` § Toolkit Standards references `shllai/shll-cli` with Governance metadata unchanged
 
 ### Behavioral Correctness
 
-- [ ] A-005 R1: `just test` (`go test ./...` in `src/`) passes, including `TestUpdateShllManagedMissingShll` and `TestUpdate_ShllDelegationCLI` asserting `https://shll.ai/install` in stderr
+- [x] A-005 R1: `just test` (`go test ./...` in `src/`) passes, including `TestUpdateShllManagedMissingShll` and `TestUpdate_ShllDelegationCLI` asserting `https://shll.ai/install` in stderr
 
 ### Scenario Coverage
 
-- [ ] A-006 R1: Both unit-level (`TestUpdateShllManagedMissingShll`) and CLI-level (`TestUpdate_ShllDelegationCLI`) tests cover the missing-`shll` hint and verify `https://shll.ai/install` (and absence of `https://hexokit.com`)
+- [x] A-006 R1: Both unit-level (`TestUpdateShllManagedMissingShll`) and CLI-level (`TestUpdate_ShllDelegationCLI`) tests cover the missing-`shll` hint and verify `https://shll.ai/install` (and absence of `https://hexokit.com`)
 
 ### Edge Cases & Error Handling
 
-- [ ] A-007 R1: Non-goal guardrails hold — `src/go.mod`, `src/go.sum`, Go `import` paths, and `brewFormula = "sahil87/tap/idea"` are untouched; zero stale `sahil87/` repo URLs remain in `README.md`, `docs/site/`, or `fab/project/constitution.md`
+- [x] A-007 R1: Non-goal guardrails hold — `src/go.mod`, `src/go.sum`, Go `import` paths, and `brewFormula = "sahil87/tap/idea"` are untouched; zero stale `sahil87/` repo URLs remain in `README.md`, `docs/site/`, or `fab/project/constitution.md`
 
 ### Code Quality
 
-- [ ] A-008 Pattern consistency: Test assertions follow existing table-driven and substring-check conventions in `update_test.go` and `main_test.go`
-- [ ] A-009 No unnecessary duplication: Existing test fixtures and helpers (`stubUpdateSeams`, `runSplitEnv`) are reused without introducing redundant test scaffolding
+- [x] A-008 Pattern consistency: Test assertions follow existing table-driven and substring-check conventions in `update_test.go` and `main_test.go`
+- [x] A-009 No unnecessary duplication: Existing test fixtures and helpers (`stubUpdateSeams`, `runSplitEnv`) are reused without introducing redundant test scaffolding
 
 ## Notes
 
