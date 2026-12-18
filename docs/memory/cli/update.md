@@ -14,7 +14,7 @@ type: memory
 1. **Unmanaged binary (neither `shll`-managed nor Homebrew `/Cellar/`):** writes manual-update guidance (`idea <ver> was not installed via shll or Homebrew.` + `just local-install` pointer) to `out`, leaves `errOut` empty, invokes neither `shll` nor `brew`, and returns `nil` (exit `0`). This covers dev builds and manual installs regardless of whether `shll` is on `PATH`.
 2. **Managed binary (`shll`-managed or Homebrew `/Cellar/`) with `shll` on `PATH`:** delegates up to `shll update idea` (`runShllUpdate`), inheriting `os.Stdin`/`os.Stdout`/`os.Stderr` directly. Delegating Homebrew-installed binaries when `shll` is present lets `shll` migrate legacy tap installs onto direct GitHub Release installs. Non-zero exit codes return `*DelegatedExitError` so `cmd/idea` propagates `shll`'s exit code without duplicate error framing.
 3. **Homebrew `/Cellar/` binary with `shll` absent from `PATH`:** runs the standalone Homebrew fallback (`runBrewUpdate`: `brew update --quiet` unless `skipBrewUpdate`, `brew info --json=v2 sahil87/tap/idea`, version compare, and `brew upgrade sahil87/tap/idea`).
-4. **`shll`-managed binary (not `/Cellar/`) with `shll` absent from `PATH`:** writes an actionable hint (`idea update: shll not found on PATH...`) to `errOut` and returns an error wrapping `exec.ErrNotFound`.
+4. **`shll`-managed binary (not `/Cellar/`) with `shll` absent from `PATH`:** writes an actionable hint (`idea update: shll not found on PATH. Ensure ~/.local/share/shll/bin is on PATH or reinstall shll from https://shll.ai/install.`) to `errOut` and returns an error wrapping `exec.ErrNotFound` (261218-9lpv).
 
 `idea` reports eligible use, and the shared sender treats `update` as a housekeeping verb so `idea update` sends no ping. See [Usage telemetry](/cli/telemetry.md).
 
@@ -36,7 +36,7 @@ Path-resolution errors return `false` defensively so an unknown binary falls bac
 
 ## Formula Reference and Version Comparison (Homebrew Fallback)
 
-Every `brew` invocation uses the fully-qualified tap constant `brewFormula = "sahil87/tap/idea"` to prevent collisions with any core formula.
+Every `brew` invocation uses the fully-qualified tap constant `brewFormula = "sahil87/tap/idea"` (targeting the frozen `sahil87/homebrew-tap` legacy migration bridge) to prevent collisions with any core formula.
 
 `normalizeVersion(v string) string` strips a single leading `"v"` for byte-equality comparison between the tag-stamped binary version (`vX.Y.Z`) and `brew info --json=v2`'s `formulae[0].versions.stable` (`X.Y.Z`).
 
