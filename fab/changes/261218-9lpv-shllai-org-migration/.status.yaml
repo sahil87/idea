@@ -1,0 +1,58 @@
+id: 9lpv
+name: 261218-9lpv-shllai-org-migration
+created: 2026-12-18T06:16:53Z
+created_by: sahil-noon
+change_type: chore
+issues: []
+progress:
+    intake: done
+    apply: done
+    review: done
+    hydrate: done
+    ship: done
+    review-pr: pending
+plan:
+    generated: true
+    task_count: 4
+    acceptance_count: 9
+    acceptance_completed: 9
+confidence:
+    certain: 7
+    confident: 0
+    tentative: 0
+    unresolved: 0
+    score: 5.0
+    fuzzy: true
+    dimensions:
+        signal: 86.4
+        reversibility: 95.0
+        competence: 92.1
+        disambiguation: 91.4
+stage_metrics:
+    intake: {started_at: "2026-12-18T06:16:53Z", driver: fab-new, iterations: 1, completed_at: "2026-12-18T06:23:02Z", first_started_at: "2026-12-18T06:16:53Z", active_s: 110}
+    apply: {started_at: "2026-12-18T06:23:02Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-18T06:25:20Z", first_started_at: "2026-12-18T06:23:02Z", active_s: 138}
+    review: {started_at: "2026-12-18T06:25:20Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-18T06:28:48Z", first_started_at: "2026-12-18T06:25:20Z", active_s: 208}
+    hydrate: {started_at: "2026-12-18T06:28:48Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-18T06:29:52Z", first_started_at: "2026-12-18T06:28:48Z", active_s: 64}
+    ship: {started_at: "2026-12-18T06:29:52Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-18T06:30:43Z", first_started_at: "2026-12-18T06:29:52Z", active_s: 51}
+prs:
+    - https://github.com/shllai/idea/pull/64
+change_type_source: explicit
+base_branch: main
+true_impact:
+    added: 327
+    deleted: 19
+    net: 308
+    excluding:
+        added: 16
+        deleted: 10
+        net: 6
+    tests:
+        added: 9
+        deleted: 3
+        net: 6
+    computed_at: "2026-12-18T06:30:43Z"
+    computed_at_stage: ship
+summary: Migrate idea update reinstall hint to shll.ai/install and repo/doc references to shllai/*
+# base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
+# true_impact: lazily created on first stage-finish that computes it (no placeholder here).
+last_updated: 2026-12-18T06:30:43Z

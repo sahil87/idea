@@ -94,7 +94,7 @@ func Update(currentVersion string, skipBrewUpdate bool, out, errOut io.Writer) e
 		return runBrewUpdate(currentVersion, skipBrewUpdate, out, errOut)
 	}
 
-	fmt.Fprintln(errOut, "idea update: shll not found on PATH. Ensure ~/.local/share/shll/bin is on PATH or reinstall shll from https://hexokit.com.")
+	fmt.Fprintln(errOut, "idea update: shll not found on PATH. Ensure ~/.local/share/shll/bin is on PATH or reinstall shll from https://shll.ai/install.")
 	return fmt.Errorf("shll not found on PATH: %w", exec.ErrNotFound)
 }
 
