@@ -71,7 +71,7 @@ system yet, so it's safe to drop into an rc file unconditionally.
 
 > Have other shll tools? `shll shell-install` wires up the shell integrations
 > and autocompletions for **all** of them at once — see
-> [shll shell-install](https://github.com/sahil87/shll#shll-shell-install--wire-the-rc-file-recommended).
+> [shll shell-install](https://github.com/shllai/shll-cli#shll-shell-install--wire-the-rc-file-recommended).
 
 ## Upgrading
 

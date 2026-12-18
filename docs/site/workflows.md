@@ -102,4 +102,4 @@ without either needing to understand the other's metadata. The Shape A parsing
 contract will not change without a major-version bump and a documented migration.
 
 For the full field-by-field specification, see the format spec at
-[backlog-format.md](https://github.com/sahil87/idea/blob/main/docs/specs/backlog-format.md).
+[backlog-format.md](https://github.com/shllai/idea/blob/main/docs/specs/backlog-format.md).

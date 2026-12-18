@@ -2,7 +2,7 @@
 
 > Part of [HexoKit](https://hexokit.com) — see all projects there.
 
-[![Latest release](https://img.shields.io/github/v/release/sahil87/idea)](https://github.com/sahil87/idea/releases) [![Downloads](https://img.shields.io/github/downloads/sahil87/idea/total)](https://github.com/sahil87/idea/releases) [![Stars](https://img.shields.io/github/stars/sahil87/idea?style=social)](https://github.com/sahil87/idea/stargazers)
+[![Latest release](https://img.shields.io/github/v/release/shllai/idea)](https://github.com/shllai/idea/releases) [![Downloads](https://img.shields.io/github/downloads/shllai/idea/total)](https://github.com/shllai/idea/releases) [![Stars](https://img.shields.io/github/stars/shllai/idea?style=social)](https://github.com/shllai/idea/stargazers)
 
 Capture and manage ideas from the command line. A worktree-aware backlog tracker that keeps `fab/backlog.md` as the source of truth — plain Markdown, queryable from the CLI, shareable with the rest of your team via git.
 
@@ -51,7 +51,7 @@ eval "$(idea shell-init bash)"  # in ~/.bashrc
 
 Supports `zsh`, `bash`, `fish`, and `powershell`. Tab-completes subcommands, flags, and the `idea <text>` shorthand.
 
-> 💡 Have other shll tools? [`shll shell-install`](https://github.com/sahil87/shll#shll-shell-install--wire-the-rc-file-recommended) handles all of their shell integrations and autocompletions at once.
+> 💡 Have other shll tools? [`shll shell-install`](https://github.com/shllai/shll-cli#shll-shell-install--wire-the-rc-file-recommended) handles all of their shell integrations and autocompletions at once.
 
 ## Quick Start
 
@@ -97,7 +97,7 @@ Queries (the `<id>` arg on `show`, `done`, `reopen`, `edit`, `rm`) match against
 | `idea promote <query>` | Move an idea to the main worktree's backlog (ID, date, and status preserved; refuses on ID collision). |
 | `idea update` | Self-update via `shll update idea` (with Homebrew fallback). |
 
-Run `idea <command> --help` for inline flag details, browse the [full command reference](https://shll.ai/idea/commands/) on shll.ai, or see [`docs/specs/overview.md`](https://github.com/sahil87/idea/blob/main/docs/specs/overview.md) for the full CLI reference and [`docs/specs/backlog-format.md`](https://github.com/sahil87/idea/blob/main/docs/specs/backlog-format.md) for the file format contract.
+Run `idea <command> --help` for inline flag details, browse the [full command reference](https://shll.ai/idea/commands/) on shll.ai, or see [`docs/specs/overview.md`](https://github.com/shllai/idea/blob/main/docs/specs/overview.md) for the full CLI reference and [`docs/specs/backlog-format.md`](https://github.com/shllai/idea/blob/main/docs/specs/backlog-format.md) for the file format contract.
 
 ### Worktree-aware by default
 
@@ -126,7 +126,7 @@ Why the default favors the current worktree: when you're heads-down on a change 
 
 For bulk work, `fab batch new` reads every open idea and spawns a worktree + Claude session per item — the whole backlog becomes a parallel work queue in one command.
 
-The backlog format is a stable public contract — any tool that follows [`backlog-format.md`](https://github.com/sahil87/idea/blob/main/docs/specs/backlog-format.md) can read or write the file without coupling to `idea`'s internals.
+The backlog format is a stable public contract — any tool that follows [`backlog-format.md`](https://github.com/shllai/idea/blob/main/docs/specs/backlog-format.md) can read or write the file without coupling to `idea`'s internals.
 
 For a deeper walkthrough of worktree resolution, the fab-kit loop, and the backlog format, see [workflows](docs/site/workflows.md).
 
@@ -134,7 +134,7 @@ For a deeper walkthrough of worktree resolution, the fab-kit loop, and the backl
 
 - **`idea rm` requires `--yes` (or the equivalent `--force`).** This is intentional — deletes are destructive and there's no undo. Preview with `--dry-run`, or use `idea done` if you just want the item out of `idea list`.
 - **Ambiguous queries refuse to act.** If your query matches more than one idea, `idea done`, `edit`, and `rm` print the matches and exit without changing anything. Disambiguate with the 4-char ID.
-- **Lines with extra brackets are invisible to queries.** fab-kit's `/fab-new` writes issue IDs into a second bracket (e.g., `- [ ] [qu1d] [DEV-1011] 2026-05-11: ...`). Those lines are preserved verbatim in the file but won't appear in `idea list` or match `idea show` — they're treated as inert pass-through content. See [`backlog-format.md`](https://github.com/sahil87/idea/blob/main/docs/specs/backlog-format.md) for the Shape A vs. Shape B distinction.
+- **Lines with extra brackets are invisible to queries.** fab-kit's `/fab-new` writes issue IDs into a second bracket (e.g., `- [ ] [qu1d] [DEV-1011] 2026-05-11: ...`). Those lines are preserved verbatim in the file but won't appear in `idea list` or match `idea show` — they're treated as inert pass-through content. See [`backlog-format.md`](https://github.com/shllai/idea/blob/main/docs/specs/backlog-format.md) for the Shape A vs. Shape B distinction.
 
 ## Telemetry
 
@@ -142,4 +142,4 @@ For a deeper walkthrough of worktree resolution, the fab-kit loop, and the backl
 
 `idea` itself makes no network request. It records the day's use in a local file and starts `shll telemetry flush` in the background, which sends the ping; a running HexoKit daemon sends recorded uses too. Without shll (or a running HexoKit daemon), or with an shll too old to know `telemetry flush`, the use is recorded and never sent, and a use that is not sent on its own UTC day is dropped. Development builds, CI runs, and housekeeping calls (`--version`, `-v`, `--help`, `shell-init`, completion, `help-dump`, `skill`, `update`) record nothing, and nothing is recorded or sent until 24 hours after a one-time notice appears in your terminal.
 
-Turn it off for every HexoKit tool you run under your user account with `shll telemetry disable`, or for a single command or shell by setting `DO_NOT_TRACK=1` in its environment. The `shll telemetry disable` opt-out and the random ID are stored in `~/.config/shll/telemetry.json`; the recorded use and the last day sent are kept under `~/.local/state/shll/telemetry/` (or `$XDG_STATE_HOME/shll/telemetry/` when that variable is set to an absolute path). The public numbers are at [telemetry.hexokit.com](https://telemetry.hexokit.com), and the exact payload is in the [telemetry contract](https://github.com/sahil87/shll/blob/main/src/telemetry/contract-v1.md).
+Turn it off for every HexoKit tool you run under your user account with `shll telemetry disable`, or for a single command or shell by setting `DO_NOT_TRACK=1` in its environment. The `shll telemetry disable` opt-out and the random ID are stored in `~/.config/shll/telemetry.json`; the recorded use and the last day sent are kept under `~/.local/state/shll/telemetry/` (or `$XDG_STATE_HOME/shll/telemetry/` when that variable is set to an absolute path). The public numbers are at [telemetry.hexokit.com](https://telemetry.hexokit.com), and the exact payload is in the [telemetry contract](https://github.com/shllai/shll-cli/blob/main/src/telemetry/contract-v1.md).

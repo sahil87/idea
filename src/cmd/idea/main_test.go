@@ -2219,7 +2219,7 @@ func TestUpdate_ShllDelegationCLI(t *testing.T) {
 			args:        []string{"update"},
 			env:         []string{"PATH=" + emptyPathDir, "HOME=" + workDir},
 			wantExit:    1,
-			wantStderr:  "shll not found on PATH",
+			wantStderr:  "shll not found on PATH. Ensure ~/.local/share/shll/bin is on PATH or reinstall shll from https://shll.ai/install.",
 			stderrLacks: "ERROR:",
 		},
 	}

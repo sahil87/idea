@@ -275,8 +275,14 @@ func TestUpdateShllManagedMissingShll(t *testing.T) {
 	if !errors.Is(err, exec.ErrNotFound) {
 		t.Fatalf("expected error wrapping exec.ErrNotFound, got: %v", err)
 	}
-	if !strings.Contains(stderr.String(), "shll not found on PATH") {
-		t.Errorf("expected actionable stderr hint, got: %q", stderr.String())
+	gotStderr := stderr.String()
+	for _, want := range []string{"shll not found on PATH", "https://shll.ai/install"} {
+		if !strings.Contains(gotStderr, want) {
+			t.Errorf("expected stderr to contain %q, got: %q", want, gotStderr)
+		}
+	}
+	if strings.Contains(gotStderr, "https://hexokit.com") {
+		t.Errorf("stderr must not reference https://hexokit.com, got: %q", gotStderr)
 	}
 	if len(recorded) != 0 {
 		t.Errorf("expected no subprocess invocations, recorded: %v", recorded)
